@@ -1,10 +1,12 @@
-# DotaCraft
+<p align="center"><img src="docs/logo.svg" width="140" alt="Логотип DotaCraft"></p>
 
-Локальний редактор модів Dota 2 для Windows. Змінюєш іконки, портрети, озвучення, звуки й фон меню у браузері та отримуєш готовий файл VPK.
+<h1 align="center">DotaCraft</h1>
 
-*English: a local Windows editor for Dota 2 mods. Edit icons, portraits, voice lines, sounds and the menu background in your browser, then export a VPK. Download the ZIP, unpack it and run `DotaCraft.cmd`: missing tools are downloaded automatically. The interface is available in English, Ukrainian and Russian.*
+<p align="center">Редактор модів Dota 2 для Windows: іконки, портрети, озвучення, звуки, фон меню та 3D-моделі.<br>Змінюєш усе у браузері й отримуєш готовий файл VPK.</p>
 
-![Редактор іконок](docs/editor.png)
+<p align="center"><b><a href="https://github.com/masuo2/DotaCraft/releases/latest">Завантажити</a></b> · <a href="docs/guide.md">Посібник</a> · <a href="README.en.md">English</a></p>
+
+![Власна модель замість Axe](docs/replaced.png)
 
 ## Можливості
 
@@ -26,7 +28,7 @@
 
 Потрібні Windows 10 або 11 і Dota 2 у Steam.
 
-1. На сторінці репозиторію натисни **Code → Download ZIP** і розпакуй архів.
+1. Завантаж ZIP зі [сторінки релізів](https://github.com/masuo2/DotaCraft/releases/latest) і розпакуй увесь архів.
 2. Запусти `DotaCraft.cmd`. Під час першого запуску він сам завантажить програми, яких бракує, і відкриє редактор.
 3. Якщо відкриється вікно Steam, увімкни у властивостях Dota 2 на вкладці DLC **Dota 2 Workshop Tools DLC**. Без цього доповнення редактор працює, але не збирає VPK.
 4. Вибери розділ, зміни ресурс і натисни «Додати до мода», потім «Зібрати VPK». Встановлення в гру виконується окремо.
@@ -53,12 +55,23 @@ FFMPEG="C:/Tools/ffmpeg/bin/ffmpeg.exe"
 
 Докладно про кожен редактор: [посібник](docs/guide.md).
 
-![Головний екран](docs/start.png)
+## Знімки
 
-![Мої проєкти](docs/projects.png)
+| | |
+|---|---|
+| ![Головний екран](docs/start.png) Головний екран | ![Іконки](docs/editor.png) Редактор іконок |
+| ![3D-майстерня](docs/workshop.png) Модель ставлять поверх напівпрозорого героя | ![Серії вбивств](docs/announcer.png) Серії вбивств |
+
+## Як поставити мод у гру
+
+1. Закрий Dota 2.
+2. Додай зібраний VPK у [Dota 2 Mod Manager](https://github.com/dota2modmanager/dota2-mod-manager), розділ My mods.
+3. Запусти гру. Зміни видно й чути лише тобі, інші гравці бачать звичайного героя.
 
 ## Обмеження
 
+- Перед заміною героя власною моделлю зніми з нього всі придбані речі, інакше модель може зникнути. Enigma, Morphling та Io так замінити не можна.
+- Моди змінюють файли клієнта гри. Використовуй їх на власний ризик.
 - Проєкти зберігаються у профілі браузера. Якщо очистити дані сайту, вони зникнуть, тому експортуй важливі у файл: «Мої проєкти» → «Експорт».
 - Після оновлення Dota 2 мод може знадобитися перезібрати.
 - Російські репліки доступні не для всіх героїв. Для решти можна прослухати базову версію.

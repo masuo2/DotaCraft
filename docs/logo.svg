@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="DotaCraft">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1b2733"/><stop offset="1" stop-color="#0a0e14"/></linearGradient>
+    <radialGradient id="glow"><stop offset="0" stop-color="#71edc3" stop-opacity=".38"/><stop offset="1" stop-color="#71edc3" stop-opacity="0"/></radialGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <circle cx="256" cy="256" r="236" fill="url(#glow)"/>
+  <path d="M256 66 446 256 256 446 66 256Z" fill="none" stroke="#71edc3" stroke-width="22" stroke-linejoin="round"/>
+  <path d="M256 140 372 256 256 256Z" fill="#c9fbe9"/>
+  <path d="M256 140 256 256 140 256Z" fill="#71edc3"/>
+  <path d="M140 256 256 256 256 372Z" fill="#2fae88"/>
+  <path d="M256 256 372 256 256 372Z" fill="#4fd0a7"/>
+</svg>
