@@ -1,0 +1,170 @@
+// Перевіряє справжній редактор і збірку. Потрібні Dota 2 з Workshop Tools, Source2Viewer і Chrome.
+// Один сервер для всіх сценаріїв, щоб паралельний перший запуск не псував .cache.
+import {describe,test,before,after} from 'node:test'
+import assert from 'node:assert/strict'
+import {spawn,spawnSync} from 'node:child_process'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import {fileURLToPath} from 'node:url'
+import {freePort,launchChrome,readVpk,until,wav} from './helpers.mjs'
+
+const root=fileURLToPath(new URL('..',import.meta.url))
+const chromeExe=[process.env.CHROME,'C:/Program Files/Google/Chrome/Application/chrome.exe',
+  'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe'].find(f=>f&&fs.existsSync(f))
+const dota=process.env.DOTA_GAME||['D:/steam','C:/Program Files (x86)/Steam','D:/SteamLibrary','E:/SteamLibrary','F:/SteamLibrary','G:/SteamLibrary']
+  .map(s=>s+'/steamapps/common/dota 2 beta/game').find(g=>fs.existsSync(g+'/dota/pak01_dir.vpk'))
+const missing=!chromeExe?'немає Chrome':!dota?'немає Dota 2':
+  !fs.existsSync(path.join(dota,'bin/win64/resourcecompiler.exe'))?'немає Workshop Tools':false
+const ffmpeg=process.env.FFMPEG||'ffmpeg'
+const noVideo=spawnSync(ffmpeg,['-version'],{windowsHide:true}).status!==0&&'немає FFmpeg'
+
+describe('редактор',{skip:missing,concurrency:true,timeout:240000},()=>{
+  let dir,server,chrome,origin,log=''
+  before(async()=>{
+    dir=fs.mkdtempSync(path.join(os.tmpdir(),'dotacraft-test-'))
+    const port=await freePort()
+    origin='http://127.0.0.1:'+port
+    server=spawn(process.execPath,['server.mjs'],{cwd:root,env:{...process.env,NO_OPEN:'1',DOTACRAFT_PORT:String(port)},windowsHide:true})
+    for(const s of [server.stdout,server.stderr])s.on('data',b=>log+=b)
+    await until(async()=>{
+      if(server.exitCode!==null)throw Error('Сервер не запустився\n'+log)
+      return fetch(origin+'/dotacraft/status').then(r=>r.ok,()=>false)
+    },'сервер',180000)
+    chrome=await launchChrome(chromeExe,path.join(dir,'profile'))
+  })
+  after(async()=>{
+    await chrome?.close()
+    if(server&&server.exitCode===null){
+      const closed=new Promise(r=>server.once('close',r))
+      server.kill();await closed
+    }
+    if(dir)fs.rmSync(dir,{recursive:true,force:true,maxRetries:10,retryDelay:200})
+  })
+  async function page(name){
+    const folder=path.join(dir,name)
+    fs.mkdirSync(folder)
+    const p=await chrome.open(origin,folder)
+    await p.go()
+    // Єдиний завершений файл у папці сценарію.
+    p.download=async()=>{
+      const file=await until(()=>fs.readdirSync(folder).find(f=>!f.endsWith('.crdownload')),'завантаження',15000)
+      const full=path.join(folder,file)
+      let size=-1
+      await until(()=>{const now=fs.statSync(full).size,same=now>0&&now===size;size=now;return same},'повний файл')
+      const data=fs.readFileSync(full)
+      fs.unlinkSync(full)
+      return data
+    }
+    p.build=async()=>{
+      await p.click('build')
+      const status=await p.see("(s=>/готовий|Помилка/.test(s)&&s)(document.querySelector('#startStatus').textContent)",150000)
+      assert.match(status,/готовий/,status+'\n'+log)
+      return readVpk(await p.download())
+    }
+    return p
+  }
+
+  test('API віддає каталог і відхиляє чужі запити',async()=>{
+    const get=p=>fetch(origin+p).then(r=>r.json())
+    const [list,layout,voices]=await Promise.all(['/list','/layout','/voices'].map(get))
+    assert.ok(list.includes('blink'))
+    assert.ok(layout.heroes.length>100)
+    assert.ok(voices.axe.length&&voices['sfx:axe'].length)
+    const russian=Object.values(voices).flat().find(g=>g.ruCount)
+    if(russian){
+      const r=await fetch(origin+'/listen/'+russian.lines[0])
+      assert.equal(r.status,200)
+      assert.equal(r.headers.get('content-language'),'ru')
+    }
+    assert.equal((await fetch(origin+'/.env')).status,404)
+    assert.equal((await fetch(origin+'/listen/../../.env')).status,404)
+    const post=headers=>fetch(origin+'/build',{method:'POST',headers:{'Content-Type':'application/json',...headers},body:'{}'})
+    assert.equal((await post({origin:'https://example.com'})).status,404)
+    assert.equal((await post({origin})).status,500)
+  })
+
+  test('іконки, портрети та звуки героя потрапляють у VPK',async()=>{
+    const p=await page('hero')
+    const sound=path.join(dir,'tone.wav')
+    fs.writeFileSync(sound,wav())
+    await p.click('openSkills')
+    await p.click('hero-invoker')
+    await p.click('spell:invoker_sun_strike-tile')
+    await p.click('save')
+    await p.see("document.querySelector('#save').textContent==='Оновити в моді'")
+    await p.click('tabPortrait')
+    await p.see("document.querySelectorAll('#grid button').length===3")
+    await p.click('applyAll')
+    await p.see("document.querySelector('#undoAll').hidden===false")
+    await p.click('tabSfx')
+    await p.run("var q=document.querySelector('#soundSearch');q.value='Sun Strike';q.dispatchEvent(new Event('input'))")
+    await p.see("document.querySelectorAll('#voiceGroups button:not([hidden])').length>=2")
+    await p.run("document.querySelector('#voiceGroups button:not([hidden])').click()")
+    await p.file('voiceFile',sound)
+    await p.click('saveVoice')
+    await p.see("/звуки [1-9]/.test(document.querySelector('#startStatus').textContent)||document.querySelector('#removeVoice')?.hidden===false")
+    await p.click('back');await p.click('myHeroes')
+    await p.see("document.querySelectorAll('#heroGrid button').length===1")
+    await p.reload()
+    await p.see("/іконки героїв 4 · звуки [1-9]/.test(document.querySelector('#startStatus').textContent)")
+    const files=[...(await p.build()).keys()]
+    assert.ok(files.includes('panorama/images/spellicons/invoker_sun_strike_png.vtex_c'))
+    assert.equal(files.filter(f=>/^panorama\/images\/heroes\/.*invoker_png\.vtex_c$/.test(f)).length,3)
+    assert.ok(files.some(f=>f.startsWith('sounds/')&&f.endsWith('.vsnd_c')))
+    assert.deepEqual(p.errors,[])
+  })
+
+  test('запис з мікрофона зберігається і потрапляє у VPK',async()=>{
+    const p=await page('voice')
+    await p.click('openSkills');await p.click('hero-axe');await p.click('openVoice')
+    await p.see("document.querySelectorAll('#voiceGroups button').length>=9")
+    // Для Axe немає російських реплік, тому редактор пропонує базову версію.
+    if(await p.run("!document.querySelector('#baseVoice').hidden"))await p.click('baseVoice')
+    else await p.run("document.querySelector('#originalVoice').load()")
+    await p.see("document.querySelector('#originalVoice').duration>0")
+    await p.click('record')
+    await p.see("document.querySelector('#record').textContent.includes('упинити')")
+    await new Promise(r=>setTimeout(r,1200))
+    await p.click('record')
+    await p.click('saveVoice')
+    await p.see("/звуки [1-9]/.test(document.querySelector('#startStatus').textContent)")
+    const files=[...(await p.build()).keys()]
+    assert.ok(files.length>0&&files.every(f=>/^sounds\/vo\/axe\/\w+\.vsnd_c$/.test(f)),files.join())
+    assert.deepEqual(p.errors,[])
+  })
+
+  test('курсори зберігаються в окремий ZIP',async()=>{
+    const p=await page('cursor')
+    await p.click('openCursors')
+    await p.see("document.querySelectorAll('#grid button').length>10")
+    await p.run("document.querySelector('#hotX').value=12;document.querySelector('#hotY').value=15")
+    await p.click('save')
+    await p.see("document.querySelectorAll('#grid .changed').length===1")
+    await p.click('cursorDownload')
+    const zip=await p.download()
+    assert.equal(zip.toString('latin1',0,2),'PK')
+    assert.ok(zip.includes('resource/cursor/cursor.res'))
+    assert.deepEqual(p.errors,[])
+  })
+
+  test('GIF і MP4 стають фоном меню',{skip:noVideo},async()=>{
+    const p=await page('movie')
+    await p.click('home')
+    for(const ext of ['gif','mp4']){
+      const file=path.join(dir,'motion.'+ext)
+      const made=spawnSync(ffmpeg,['-v','error','-f','lavfi','-i','testsrc=size=320x180:rate=12:duration=1','-pix_fmt',ext==='gif'?'rgb8':'yuv420p',file],{windowsHide:true,encoding:'utf8'})
+      assert.equal(made.status,0,made.stderr)
+      await p.file('movieFile',file)
+      await p.see(`document.querySelector('#wallStatus').textContent.startsWith('motion.${ext} · WebM')`,120000)
+      await p.see("document.querySelector('#wallVideo').videoWidth===1280")
+    }
+    await p.click('saveMenu')
+    await p.see("document.querySelector('#startStatus').textContent.includes('Меню додано')")
+    await p.reload()
+    const files=await p.build()
+    assert.ok(files.has('panorama/videos/dotacraft.webm'))
+    assert.ok(files.has('panorama/layout/dashboard_background_manager.vxml_c'))
+    assert.deepEqual(p.errors,[])
+  })
+})

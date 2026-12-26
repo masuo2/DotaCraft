@@ -1,0 +1,923 @@
+import {voiceEditor} from './recording.mjs'
+
+const $=id=>document.getElementById(id)
+const gallery=await (await fetch('/catalog')).json()
+const items=Object.keys(gallery)
+let ids=items,hero=null
+const layout=await (await fetch('/layout')).json()
+const heroes=layout.heroes
+const owners=new Map(heroes.flatMap(h=>[...h.keys,...Object.keys(h.faces||{})].map(id=>[id,h])))
+const requests=new Map()
+async function loadSpells(h){
+  if(!requests.has(h.key))requests.set(h.key,fetch('/skills/'+h.key).then(async r=>{
+    if(!r.ok)throw Error('Не вдалося завантажити здібності героя')
+    Object.assign(gallery,await r.json())
+  }).catch(err=>{requests.delete(h.key);throw err}))
+  await requests.get(h.key)
+}
+for(const [pos,name] of Object.entries(layout.events)){
+  $(pos.toLowerCase()+'Banner').textContent=name
+  $('show'+pos).parentElement.lastChild.textContent=' '+name
+}
+const aliases={blink:'Blink Dagger',black_king_bar:'Black King Bar · BKB',greater_crit:'Daedalus',lesser_crit:'Crystalys',ultimate_scepter:"Aghanim’s Scepter",rapier:'Divine Rapier',sheepstick:'Scythe of Vyse',buriza:'Daedalus',ancient_janggo:'Drum of Endurance',heart:'Heart of Tarrasque',sobi_mask:"Sage’s Mask",lifesteal:'Morbid Mask',travel_boots:'Boots of Travel',cyclone:"Eul’s Scepter",skadi:'Eye of Skadi'}
+for(const h of heroes)Object.assign(aliases,h.faces)
+const title=id=>aliases[id]||id.replace('spell:'+(owners.get(id)?.key||'')+'_','').replace(/^spell:/,'').replaceAll('_',' ').replace(/\b\w/g,c=>c.toUpperCase())
+const cursors=await (await fetch('/cursors')).json()
+const cursorIds=Object.keys(cursors)
+let cursorMode=false
+const isCursor=id=>Object.hasOwn(cursors,id)
+const iconCount=()=>Object.keys(saved).filter(id=>!isCursor(id)).length
+for(const [id,{n,rgba}] of Object.entries(cursors)){
+  const c=document.createElement('canvas')
+  c.width=c.height=n
+  const data=Uint8ClampedArray.from(atob(rgba),ch=>ch.charCodeAt(0))
+  c.getContext('2d').putImageData(new ImageData(data,n,n),0,0)
+  gallery[id]=c.toDataURL()
+}
+for(const [id,name] of Object.entries({
+ default:'Основний',default_enemy:'Ворог',default_team:'Союзник',attack_default:'Атака',
+ attack_enemy:'Атака ворога',attack_team:'Атака союзника',attack_illegal:'Атака недоступна',
+ buy:'Купівля',cannot_buy:'Купівля недоступна',coach:'Тренер',db_default:'Меню',
+ db_default_highlight:'Підсвічення меню',db_ibeam:'Поле вводу',hand_closed:'Захоплення',
+ hand_open:'Долоня',item_drop:'Викинути предмет',learn_ability:'Вивчити здібність',
+ move:'Рух',spell_default:'Здібність',spell_enemy:'Здібність на ворога',spell_team:'Здібність на союзника',
+ spell_illegal:'Недоступна ціль',spell_walkto:'Рух до цілі'
+}))aliases['cursor_'+id]=name
+function hotPoint(){
+  return ['hotX','hotY'].map(k=>Math.max(0,Math.min(Number($(k).max),Math.round(+$(k).value||0))))
+}
+function cursorPreview(){
+  if(!cursorMode||!current||!isCursor(current))return
+  const previewIcon=document.createElement('canvas')
+  previewIcon.width=previewIcon.height=32
+  previewIcon.getContext('2d').drawImage(preview,0,0,32,32)
+  const [x,y]=hotPoint().map(v=>Math.min(31,Math.round(v*32/cursors[current].n)))
+  $('cursorTest').style.cursor='url("'+previewIcon.toDataURL()+'") '+x+' '+y+', auto'
+}
+for(const key of ['hotX','hotY'])$(key).oninput=()=>{autoTint=false;cursorPreview()}
+$('preview').onclick=e=>{
+  if(!cursorMode)return
+  const r=preview.getBoundingClientRect(),n=cursors[current].n
+  $('hotX').value=Math.floor((e.clientX-r.left)*n/r.width)
+  $('hotY').value=Math.floor((e.clientY-r.top)*n/r.height)
+  autoTint=false;cursorPreview()
+}
+$('cursorDownload').onclick=async()=>{
+  const body={}
+  try{
+    for(const id of cursorIds.filter(k=>saved[k])){
+      const {n,sizes,hot}=cursors[id]
+      const src=document.createElement('canvas')
+      paint(await decode(gallery[id]),src,saved[id])
+      const out=body[id]={hot:saved[id][5]?.hot||hot}
+      for(const size of sizes){
+        const c=document.createElement('canvas')
+        c.width=c.height=size
+        const ctx=c.getContext('2d')
+        ctx.imageSmoothingQuality='high'
+        ctx.drawImage(src,0,0,size,size)
+        out[size]=btoa(String.fromCharCode(...ctx.getImageData(0,0,size,size).data))
+      }
+    }
+    if(!Object.keys(body).length)throw Error('Спочатку збережи курсор.')
+    const r=await fetch('/cursors',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
+    if(!r.ok)throw Error(await r.text())
+    const a=document.createElement('a')
+    a.href=URL.createObjectURL(await r.blob());a.download='DotaCraft-Cursors.zip';a.click()
+    setTimeout(()=>URL.revokeObjectURL(a.href),60000)
+    $('status').textContent='ZIP готовий · курсорів '+Object.keys(body).length
+  }catch(e){$('status').textContent=e.message}
+}
+$('cursorCount').textContent=cursorIds.length+' курсори · окремий ZIP'
+$('openCursors').disabled=!cursorIds.length
+$('openCursors').onclick=()=>openEditor(null,true)
+cover('cursorCover',['cursor_attack_enemy','cursor_default','cursor_spell_default'].filter(isCursor))
+
+const db=await new Promise((resolve,reject)=>{
+  const request=indexedDB.open('ItemTint',1)
+  request.onupgradeneeded=()=>request.result.createObjectStore('project')
+  request.onsuccess=()=>resolve(request.result)
+  request.onerror=()=>reject(request.error)
+})
+function storage(key,value){
+  return new Promise((resolve,reject)=>{
+    const write=value!==undefined
+    const tx=db.transaction('project',write?'readwrite':'readonly')
+    const store=tx.objectStore('project')
+    const request=write?store.put(value,key):store.get(key)
+    tx.oncomplete=()=>resolve(request.result)
+    tx.onabort=()=>reject(tx.error)
+  })
+}
+const images=new Map()
+async function decode(src){
+  if(!images.has(src)){
+    const img=new Image()
+    img.src=src
+    await img.decode()
+    images.set(src,img)
+  }
+  return images.get(src)
+}
+async function fitImage(file,w,h,cover){
+  const img=await createImageBitmap(file)
+  const canvas=document.createElement('canvas')
+  canvas.width=w;canvas.height=h
+  const ctx=canvas.getContext('2d')
+  ctx.imageSmoothingQuality='high'
+  if(cover){
+    const k=Math.max(w/img.width,h/img.height)
+    ctx.drawImage(img,(w-img.width*k)/2,(h-img.height*k)/2,img.width*k,img.height*k)
+  }else ctx.drawImage(img,0,0,w,h)
+  img.close()
+  return canvas.toDataURL()
+}
+let saved=await storage('items') ?? JSON.parse(localStorage.getItem('itemtint1')||'{}')
+for(const key in saved)if(!items.includes(key)&&!owners.has(key)&&!isCursor(key))delete saved[key]
+await Promise.all(Object.values(saved).map(v=>v[5]?.base?decode(v[5].base):null))
+let menu=await storage('menu')||{}
+const voice=await voiceEditor(storage,()=>projectStatus())
+let faceMode=false
+const menuActive=()=>!!(menu.movie||menu.photo||menu.hideTop||menu.hideBottom)
+let movieData='',conversion
+function playWall(data){
+  movieData=data
+  const v=$('wallVideo')
+  v.pause();v.hidden=!data
+  if(data){
+    v.src='data:video/webm;base64,'+data
+    v.play().catch(()=>{})
+  }else{v.removeAttribute('src');v.load()}
+}
+$('uploadMovie').onclick=()=>$('movieFile').click()
+$('movieFile').onchange=async e=>{
+  const file=e.target.files[0];e.target.value=''
+  if(!file)return
+  if(file.size>200*1024*1024){$('wallStatus').textContent='Файл більший за 200 МіБ';return}
+  const ticket=++wallRequest
+  conversion?.abort()
+  conversion=new AbortController()
+  $('saveMenu').disabled=true
+  $('wallStatus').textContent='Підготовка WebM без звуку…'
+  try{
+    const r=await fetch('/transcode',{method:'POST',body:file,signal:conversion.signal})
+    if(!r.ok)throw Error(await r.text())
+    const blob=await r.blob()
+    const data=await new Promise((resolve,reject)=>{
+      const reader=new FileReader()
+      reader.onload=()=>resolve(reader.result.split(',')[1])
+      reader.onerror=()=>reject(reader.error)
+      reader.readAsDataURL(blob)
+    })
+    if(ticket!==wallRequest)return
+    await showWall('')
+    playWall(data)
+    wallName=file.name+' · WebM · '+(blob.size/1048576).toFixed(1)+' МіБ'
+    $('wallStatus').textContent=wallName
+  }catch(e){if(ticket===wallRequest)$('wallStatus').textContent=e.message}
+  finally{if(ticket===wallRequest)$('saveMenu').disabled=false}
+}
+
+let wallName='',wallRequest=0
+async function movieStill(id){
+  const response=await fetch('/movie/'+id)
+  if(!response.ok)throw Error('Відео відсутнє')
+  const url=URL.createObjectURL(await response.blob()),v=document.createElement('video')
+  v.muted=true;v.preload='auto'
+  try{
+    await new Promise((resolve,reject)=>{
+      const timer=setTimeout(()=>reject(Error('Тайм-аут')),8000)
+      v.onloadeddata=()=>{clearTimeout(timer);resolve()}
+      v.onerror=()=>{clearTimeout(timer);reject(Error('Формат відео'))}
+      v.src=url
+    })
+    const c=document.createElement('canvas')
+    c.width=1920;c.height=1080
+    const k=Math.max(c.width/v.videoWidth,c.height/v.videoHeight)
+    c.getContext('2d').drawImage(v,(1920-k*v.videoWidth)/2,(1080-k*v.videoHeight)/2,k*v.videoWidth,k*v.videoHeight)
+    return c.toDataURL()
+  }finally{v.removeAttribute('src');v.load();URL.revokeObjectURL(url)}
+}
+async function useBackground(entry){
+  const ticket=++wallRequest
+  $('saveMenu').disabled=true
+  $('wallStatus').textContent='Завантаження · '+entry.name
+  try{
+    let src,kind='прев’ю'
+    if(entry.original){
+      try{src=await movieStill(entry.id);kind='кадр з відео'}catch{}
+    }
+    if(!src){
+      const res=await fetch('/wall/'+entry.id)
+      if(!res.ok)throw Error()
+      src=await fitImage(await res.blob(),1920,1080,true)
+    }
+    if(ticket!==wallRequest)return
+    await showWall(src)
+    wallName=entry.name+' · '+kind+(entry.author?' · '+entry.author:'')
+    $('wallStatus').textContent=wallName
+    $('wallLibrary').open=false
+    $('homeDialog').scrollTop=0
+  }catch{if(ticket===wallRequest)$('wallStatus').textContent='Не вдалося прочитати фон. Вибери інший.'}
+  finally{if(ticket===wallRequest)$('saveMenu').disabled=false}
+}
+function wallTiles(){
+  const query=$('wallSearch').value.toLowerCase().trim()
+  const matches=layout.backgrounds.filter(b=>b.name.toLowerCase().includes(query))
+  $('wallCount').textContent='· '+matches.length
+  $('wallGrid').replaceChildren(...matches.map(entry=>{
+    const b=document.createElement('button'),img=new Image(),label=document.createElement('span')
+    b.title=entry.name+(entry.author?' · '+entry.author:'')
+    b.classList.toggle('original',entry.original)
+    img.loading='lazy';img.alt='';img.src='/wall/'+entry.id
+    label.textContent=entry.name
+    b.append(img,label)
+    b.onclick=()=>useBackground(entry)
+    return b
+  }))
+  if(!matches.length){
+    const msg=document.createElement('p')
+    msg.textContent=layout.backgrounds.length?'Нічого не знайдено':'Відкрий каталог фонів у Dota 2 Mod Manager і перезапусти DotaCraft.'
+    $('wallGrid').append(msg)
+  }
+}
+$('wallSearch').oninput=wallTiles
+$('wallCount').textContent='· '+layout.backgrounds.length
+$('wallLibrary').ontoggle=()=>{if($('wallLibrary').open)wallTiles()}
+$('homeDialog').onclose=()=>{wallRequest++;conversion?.abort();playWall('');$('saveMenu').disabled=false}
+
+let wallPhoto=''
+const wallCtx=$('wall').getContext('2d')
+async function showWall(src){
+  playWall('')
+  const img=src?await decode(src):null
+  if(wallPhoto&&wallPhoto!==src)images.delete(wallPhoto)
+  wallPhoto=src
+  wallCtx.clearRect(0,0,1920,1080)
+  if(img)wallCtx.drawImage(img,0,0)
+}
+function banners(){
+  $('topBanner').hidden=!$('showTop').checked
+  $('bottomBanner').hidden=!$('showBottom').checked
+}
+$('showTop').onchange=$('showBottom').onchange=banners
+$('home').onclick=async()=>{
+  $('wallLibrary').open=false
+  $('wallSearch').value=''
+  $('wallCount').textContent='· '+layout.backgrounds.length
+  wallName=menu.wallName||''
+  $('wallStatus').textContent=wallName||'Вибери готовий фон або власне фото'
+  $('showTop').checked=!menu.hideTop
+  $('showBottom').checked=!menu.hideBottom
+  banners()
+  await showWall(menu.photo?'data:image/png;base64,'+menu.photo:'')
+  $('homeDialog').showModal();if(menu.movie)playWall(menu.movie)
+}
+$('defaultWall').onclick=()=>{wallRequest++;wallName='';$('saveMenu').disabled=false;$('wallStatus').textContent='Стандартний фон';showWall('')}
+$('uploadWall').onclick=()=>$('wallFile').click()
+$('wallFile').onchange=async e=>{
+  const file=e.target.files[0];if(!file)return
+  e.target.value=''
+  $('saveMenu').disabled=true
+  try{
+    const ticket=++wallRequest
+    const src=await fitImage(file,1920,1080,true)
+    if(ticket!==wallRequest)return
+    wallName='Власне фото';await showWall(src)
+    $('wallStatus').textContent='Фото готове · 1920 × 1080'
+  }catch{$('wallStatus').textContent='Не вдалося прочитати фото'}
+  finally{$('saveMenu').disabled=false}
+}
+$('saveMenu').onclick=async()=>{
+  const next={wallName,movie:movieData,photo:wallPhoto.split(',')[1]||'',hideTop:!$('showTop').checked,hideBottom:!$('showBottom').checked}
+  try{await storage('menu',next)}catch{$('wallStatus').textContent='Не вдалося зберегти меню';return}
+  menu=next
+  $('homeDialog').close();grid()
+  projectStatus(menuActive()?'Меню додано до мода':'Відновлено стандартне меню')
+}
+$('shop').onclick=async()=>{
+  const draft=settings(),idAtOpen=current
+  const cells=await Promise.all(ids.map(async id=>{
+    const img=await decode(gallery[id]),canvas=document.createElement('canvas')
+    const b=document.createElement('button')
+    b.title=title(id)
+    b.setAttribute('aria-label',b.title)
+    paint(img,canvas,id===idAtOpen?draft:saved[id]||[0,0,100])
+    b.append(canvas)
+    b.onclick=()=>{$('shopDialog').close();if(id!==current)select(id)}
+    return b
+  }))
+  const buttons=new Map(ids.map((id,i)=>[id,cells[i]]))
+  $('shopGrid').replaceChildren(...layout.sections.flatMap(([label,keys])=>{
+    const heading=document.createElement('small')
+    heading.textContent=label
+    heading.style.cssText='grid-column:1/-1;margin:9px 0 2px;color:#d5bd8a;text-transform:uppercase;letter-spacing:1px'
+    return [heading,...keys.map(key=>buttons.get(key))]
+  }))
+  $('shopDialog').showModal()
+}
+const effectKeys=['negative','glow','outline','gradient','startColor','endColor','intensity']
+const defaults={negative:false,glow:false,outline:false,gradient:false,startColor:'#5b21b6',endColor:'#00ffc8',intensity:65}
+const field=id=>$(id).type==='checkbox'?'checked':'value'
+const effects=()=>Object.fromEntries(effectKeys.map(id=>[id,$(id)[field(id)]]))
+function setEffects(fx={}){
+  for(const id of effectKeys)$(id)[field(id)]=fx[id]??defaults[id]
+}
+for(const id of effectKeys)$(id).oninput=()=>{autoTint=false;render()}
+function processEffects(ctx,w,h,fx){
+  if(!fx||!(fx.negative||fx.outline||fx.glow||fx.gradient))return
+  const amount=fx.intensity/100
+  const image=ctx.getImageData(0,0,w,h),d=image.data
+  const rgb=hex=>hex.slice(1).match(/../g).map(v=>parseInt(v,16))
+  const from=rgb(fx.startColor),to=rgb(fx.endColor)
+  const source=d.slice()
+  for(let i=0;i<d.length;i+=4){
+    const x=i/4%w,y=Math.floor(i/4/w),t=(x/w+y/h)/2
+    const edge=fx.outline&&[x>0?i-4:i,x<w-1?i+4:i,y>0?i-4*w:i,y<h-1?i+4*w:i].some(n=>
+      Math.abs(source[n+3]-source[i+3])>90||Math.abs(source[n]-source[i])+Math.abs(source[n+1]-source[i+1])+Math.abs(source[n+2]-source[i+2])>205)
+    for(let j=0;j<3;j++){
+      let c=source[i+j]
+      if(fx.negative)c=255-c
+      if(fx.gradient)c=(from[j]*(1-t)+to[j]*t)*(.22+.95*c/255)
+      if(edge)c=from[j]
+      d[i+j]+=amount*(c-source[i+j])
+    }
+  }
+  ctx.putImageData(image,0,0)
+  if(fx.glow){
+    ctx.save();ctx.globalCompositeOperation='screen';ctx.globalAlpha=amount
+    ctx.filter='blur(2px)';ctx.drawImage(ctx.canvas,0,0);ctx.restore()
+  }
+}
+for(const [name,h,l,accent,fx] of [
+  ['Blood',355,93,'#ec3556',{outline:true,startColor:'#71031b',intensity:34}],
+  ['Ice',193,121,'#76deff',{glow:true,intensity:32}],
+  ['Gold',43,115,'#ffcb53',{}],
+  ['Neon',155,110,'#31ffc4',{glow:true,gradient:true,startColor:'#00ff9a',endColor:'#f522ff',intensity:58}],
+  ['Void',269,84,'#ac75ff',{gradient:true,startColor:'#321060',endColor:'#cc60ff',intensity:52}]
+]){
+  const b=document.createElement('button');b.textContent=name
+  b.style.setProperty('--accent',accent)
+  b.onclick=()=>{
+    autoTint=false;tint='color'
+    controls.forEach((el,i)=>el.value=[h,100,l][i])
+    setEffects(fx);render()
+  }
+  $('themes').append(b)
+}
+let base='',layers=[],active=0
+const blank=name=>({name,visible:true,opacity:100,pixels:{}})
+function snapshot(){return structuredClone({layers,active})}
+function remember(){
+  past.push(snapshot());if(past.length>50)past.shift()
+  future.length=0;autoTint=false
+}
+function syncLayers(){
+  const selected=layers[active]
+  layer=selected.pixels
+  $('layerList').replaceChildren(...layers.map((v,i)=>new Option((v.visible?'':'◌ ')+v.name,i)).reverse())
+  $('layerList').value=active
+  $('visibleLayer').checked=selected.visible
+  $('opacity').value=selected.opacity
+  $('alphaText').textContent=selected.opacity+'%'
+  $('deleteLayer').disabled=layers.length===1
+  $('upLayer').disabled=active===layers.length-1
+  $('downLayer').disabled=active===0
+  $('restoreIcon').hidden=!base
+}
+function layerChange(fn){remember();fn();syncLayers();render()}
+$('layerList').onchange=e=>{active=Number(e.target.value);syncLayers()}
+$('addLayer').onclick=()=>layerChange(()=>{
+  let n=1;while(layers.some(v=>v.name==='Шар '+n))n++
+  layers.push(blank('Шар '+n));active=layers.length-1
+})
+$('deleteLayer').onclick=()=>layerChange(()=>{layers.splice(active,1);active=Math.min(active,layers.length-1)})
+for(const [id,k] of [['upLayer',1],['downLayer',-1]])$(id).onclick=()=>layerChange(()=>{
+  const [moved]=layers.splice(active,1);active+=k;layers.splice(active,0,moved)
+})
+$('visibleLayer').onchange=e=>layerChange(()=>layers[active].visible=e.target.checked)
+$('opacity').onchange=e=>layerChange(()=>layers[active].opacity=Number(e.target.value))
+$('importIcon').onclick=()=>$('iconFile').click()
+$('iconFile').onchange=async e=>{
+  const file=e.target.files[0],id=current
+  if(!file)return
+  e.target.value=''
+  try{
+    const url=await fitImage(file,preview.width,preview.height,false)
+    await decode(url)
+    if(current!==id)return
+    base=url;autoTint=false;tint='color';setEffects()
+    $('strength').value=0;$('light').value=100
+    syncLayers();render()
+    $('status').textContent='PNG замінив основу. Збережи іконку для експорту.'
+  }catch{$('status').textContent='Не вдалося прочитати PNG'}
+}
+$('restoreIcon').onclick=()=>{base='';syncLayers();render()}
+$('tolerance').oninput=e=>$('tolText').textContent=e.target.value
+function colorArea(x,y,connected){
+  const {width:w,height:h}=preview
+  const d=preview.getContext('2d').getImageData(0,0,w,h).data
+  const start=x+y*w,tol=Number($('tolerance').value)
+  const matches=i=>Math.max(...[0,1,2,3].map(j=>Math.abs(d[i*4+j]-d[start*4+j])))<=tol
+  const color=$('ink').value
+  if(!connected){
+    for(let i=0;i<w*h;i++)if(matches(i))layer[i]=color
+    return
+  }
+  const seen=new Uint8Array(w*h),queue=[start]
+  while(queue.length){
+    const i=queue.pop()
+    if(seen[i])continue
+    seen[i]=1
+    if(!matches(i))continue
+    layer[i]=color
+    if(i%w)queue.push(i-1)
+    if(i%w<w-1)queue.push(i+1)
+    if(i>=w)queue.push(i-w)
+    if(i<w*(h-1))queue.push(i+w)
+  }
+}
+
+let current,only=false,busy=false
+const controls=['hue','strength','light'].map($)
+const values=()=>controls.map(el=>+el.value)
+function paint(img,canvas,[h,s,l,layer={},tone='color',extra={}]){
+  canvas.width=img.naturalWidth
+  canvas.height=img.naturalHeight
+  const ctx=canvas.getContext('2d')
+  ctx.drawImage(images.get(extra.base)||img,0,0,canvas.width,canvas.height)
+  const pixels=ctx.getImageData(0,0,canvas.width,canvas.height),d=pixels.data
+  const rgb=[5,3,1].map(k=>1-Math.max(0,Math.min(1,(k+h/60)%6,4-(k+h/60)%6)))
+  for(let i=0;i<d.length;i+=4){
+    if(tone!=='color'){
+      const gray=(.2126*d[i]+.7152*d[i+1]+.0722*d[i+2])
+      const target=tone==='gray'?gray:tone==='white'?255:0
+      for(let j=0;j<3;j++){
+        const base=tone==='gray'?d[i+j]:gray
+        d[i+j]=(base*(1-s/100)+target*s/100)*l/100
+      }
+      continue
+    }
+    const max=Math.max(d[i],d[i+1],d[i+2]), min=Math.min(d[i],d[i+1],d[i+2])
+    const span=Math.min(max,(max-min)*1.38)
+    for(let j=0;j<3;j++)d[i+j]=(d[i+j]*(1-s/100)+(max-span*(1-rgb[j]))*s/100)*l/100
+  }
+  ctx.putImageData(pixels,0,0)
+  processEffects(ctx,canvas.width,canvas.height,extra.fx)
+  for(const item of extra.layers||[{pixels:layer,visible:true,opacity:100}]){
+    if(!item.visible)continue
+    ctx.globalAlpha=item.opacity/100
+    for(const [index,color] of Object.entries(item.pixels)){
+    ctx.fillStyle=color
+    ctx.fillRect(index%canvas.width,Math.floor(index/canvas.width),1,1)
+    }
+  }
+  ctx.globalAlpha=1
+}
+let layer={},drawing=false,tool='pen',scale=6,stroke=null,autoTint=true
+const past=[],future=[],board=$('board'),preview=$('preview')
+let tint='color',beforeAll=null
+const settings=()=>[...values(),{},tint,{base,layers,active,fx:effects(),hot:isCursor(current)?hotPoint():undefined}]
+$('applyAll').textContent='Застосувати до всіх іконок ('+ids.length+')'
+for(const btn of document.querySelectorAll('#tones button'))btn.onclick=()=>{
+  if(tint===btn.dataset.tone)return
+  tint=btn.dataset.tone
+  autoTint=false
+  $('strength').value=tint==='gray'?100:tint==='color'?85:45
+  $('light').value=100
+  render()
+}
+function refreshBoard(){
+  if(!drawing)return
+  const w=preview.width*scale,h=preview.height*scale
+  if(board.width!==w || board.height!==h){board.width=w;board.height=h}
+  const c=board.getContext('2d')
+  c.imageSmoothingEnabled=false
+  c.clearRect(0,0,w,h)
+  c.drawImage(preview,0,0,w,h)
+  if($('lines').classList.contains('active')){
+    c.fillStyle='rgba(155,180,200,.28)'
+    for(let i=0;i<w;i+=scale)c.fillRect(i,0,1,h)
+    for(let i=0;i<h;i+=scale)c.fillRect(0,i,w,1)
+  }
+  $('zoom').textContent=scale+'×'
+  $('undo').disabled=!past.length
+  $('redo').disabled=!future.length
+  $('minus').disabled=scale<=3
+  $('plus').disabled=scale>=24
+}
+function mode(on){
+  drawing=on
+  $('drawing').hidden=!on
+  $('tints').hidden=on
+  $('tone').classList.toggle('active',!on)
+  $('pixels').classList.toggle('active',on)
+  document.querySelector('article').classList.toggle('drawing',on)
+  if(autoTint)$('strength').value=on?0:85
+  if(on)scale=Math.max(3,Math.min(10,Math.floor($('viewport').clientWidth/preview.width)))
+  render()
+}
+$('tone').onclick=()=>mode(false)
+$('pixels').onclick=()=>mode(true)
+function chooseTool(next){
+  tool=next
+  $('brushTools').hidden=!['pen','erase'].includes(tool)
+  $('rangeTools').hidden=!['fill','replace'].includes(tool)
+  $('rangeHelp').textContent=tool==='fill'?'Натисни на суміжну область':'Натисни на колір для заміни по всій іконці'
+  for(const id of ['pen','pick','erase','fill','replace'])$(id).classList.toggle('active',tool===id)
+}
+for(const id of ['pen','pick','erase','fill','replace'])$(id).onclick=()=>chooseTool(id)
+$('ink').oninput=()=>{if(tool==='pick'||tool==='erase')chooseTool('pen')}
+$('lines').onclick=()=>{$('lines').classList.toggle('active');refreshBoard()}
+for(const [id,step] of [['plus',1],['minus',-1]])$(id).onclick=()=>{
+  const v=$('viewport'),ratio=(scale+step)/scale
+  const x=v.scrollLeft+v.clientWidth/2,y=v.scrollTop+v.clientHeight/2
+  scale+=step;refreshBoard()
+  v.scrollTo(x*ratio-v.clientWidth/2,y*ratio-v.clientHeight/2)
+}
+function historyStep(from,to){
+  if(!from.length||stroke)return
+  to.push(snapshot());({layers,active}=from.pop());syncLayers();render()
+}
+$('undo').onclick=()=>historyStep(past,future)
+$('redo').onclick=()=>historyStep(future,past)
+document.addEventListener('keydown',e=>{
+  if($('editor').hidden||!drawing||!(e.ctrlKey||e.metaKey)||e.target.tagName==='INPUT')return
+  if(['KeyZ','KeyY'].includes(e.code)){
+    e.preventDefault()
+    $(e.shiftKey||e.code==='KeyY'?'redo':'undo').click()
+  }
+})
+function point(e){
+  const r=board.getBoundingClientRect()
+  return [Math.floor((e.clientX-r.left)*preview.width/r.width),Math.floor((e.clientY-r.top)*preview.height/r.height)]
+}
+function brushWidth(){
+  const n=$('brushSize').valueAsNumber
+  $('brushText').textContent=n+' px'
+  $('brushDot').style.width=$('brushDot').style.height=n+'px'
+  localStorage.setItem('itemtintBrush',n)
+}
+$('brushSize').value=localStorage.getItem('itemtintBrush')||1
+$('brushSize').oninput=brushWidth
+brushWidth()
+function dab(x,y){
+  const width=$('brushSize').valueAsNumber,mid=(width-1)/2
+  const left=x-Math.floor(mid),top=y-Math.floor(mid)
+  for(let dy=0;dy<width;dy++)for(let dx=0;dx<width;dx++){
+    if((dx-mid)**2+(dy-mid)**2>(width/2)**2)continue
+    const px=left+dx,py=top+dy
+    if(px<0||py<0||px>=preview.width||py>=preview.height)continue
+    const index=py*preview.width+px
+    if(tool==='erase')delete layer[index]
+    else layer[index]=$('ink').value
+  }
+}
+function drag(e){
+  const [x,y]=point(e)
+  if(x<0||y<0||x>=preview.width||y>=preview.height)return
+  $('position').textContent=x+', '+y
+  if(!stroke||stroke.id!==e.pointerId)return
+  const dx=x-stroke.x,dy=y-stroke.y,n=Math.max(1,Math.abs(dx),Math.abs(dy))
+  for(let i=1;i<=n;i++){
+    dab(Math.round(stroke.x+dx*i/n),Math.round(stroke.y+dy*i/n))
+  }
+  stroke.x=x;stroke.y=y
+  render()
+}
+board.onpointerdown=e=>{
+  if(e.button!==0||stroke)return
+  const [x,y]=point(e)
+  if(tool==='pick'){
+    const data=preview.getContext('2d').getImageData(x,y,1,1).data
+    $('ink').value='#'+Array.from(data.slice(0,3),v=>v.toString(16).padStart(2,'0')).join('')
+    chooseTool('pen');return
+  }
+  if(!layers[active].visible){$('status').textContent='Увімкни видимість шару для малювання';return}
+  remember()
+  if(tool==='fill'||tool==='replace'){colorArea(x,y,tool==='fill');render();return}
+  board.setPointerCapture(e.pointerId)
+  stroke={id:e.pointerId,x,y};drag(e)
+}
+board.onpointermove=drag
+board.onlostpointercapture=()=>{stroke=null}
+board.onpointerup=board.onpointercancel=e=>{if(stroke?.id===e.pointerId)stroke=null}
+function render(){
+  $('huePanel').hidden=tint!=='color'
+  for(const btn of document.querySelectorAll('#tones button')){
+    btn.classList.toggle('active',btn.dataset.tone===tint)
+    btn.setAttribute('aria-pressed',String(btn.dataset.tone===tint))
+  }
+  $('hint').textContent=tint==='white'||tint==='black'?'За сили 100% і яскравості 100% колір буде суцільним.':''
+  document.querySelectorAll('output').forEach((o,i)=>o.value=controls[i].value+(i?'%':'°'))
+  if($('original').naturalWidth)paint($('original'),preview,settings())
+  refreshBoard();cursorPreview()
+}
+const drafts=new Map()
+function keepDraft(){
+  if(current&&!autoTint)drafts.set(current,structuredClone(settings()))
+}
+function select(id,restore=true){
+  if(restore)keepDraft()
+  current=id
+  const data=drafts.get(id)||saved[id]
+  $('name').textContent=title(id)
+  $('original').src=gallery[id]
+  const extra=data?.[5]||{}
+  if(cursorMode){
+    const c=cursors[id]
+    ;['hotX','hotY'].forEach((key,i)=>{$(key).max=c.n-1;$(key).value=(extra.hot||c.hot)[i]})
+  }
+  layers=structuredClone(extra.layers||[{...blank('Шар 1'),pixels:data?.[3]||{}}])
+  active=extra.active||0
+  base=extra.base||''
+  setEffects(extra.fx);syncLayers()
+  tint=data?.[4]||'color'
+  autoTint=!data
+  past.length=future.length=0
+  stroke=null
+  controls.forEach((el,i)=>el.value=(data||[168,drawing?0:85,100])[i])
+  $('remove').hidden=!saved[id]
+  $('save').textContent=cursorMode?'Зберегти курсор':saved[id]?'Оновити в моді':'Додати до мода'
+  document.querySelector('.selected')?.classList.remove('selected')
+  $(id+'-tile')?.classList.add('selected')
+  render()
+}
+$('original').onload=render
+controls.forEach(el=>el.oninput=()=>{autoTint=false;render()})
+for(const h of [0,26,50,110,168,198,229,270,310,340]){
+  const btn=document.createElement('button')
+  btn.style.background='hsl('+h+' 86% 60%)'
+  btn.title=h+'°'
+  btn.onclick=()=>{autoTint=false;$('hue').value=h;if(!$('strength').valueAsNumber)$('strength').value=85;render()}
+  $('palette').append(btn)
+}
+const first=['blink','black_king_bar','rapier','radiance','butterfly','desolator','ultimate_scepter','manta','skadi','heart','moon_shard','greater_crit','satanic','mjollnir','bfury','boots']
+function grid(){
+  projectStatus()
+  const q=$('search').value.trim().toLowerCase()
+  const matches=[...new Set([...first,...ids])].filter(id=>ids.includes(id)&&(!only||saved[id])&&(title(id)+' '+id.replaceAll('_',' ')).toLowerCase().includes(q))
+  $('count').textContent=matches.length
+  $('filter').textContent='У моді · '+ids.filter(id=>saved[id]).length
+  $('filter').classList.toggle('active',only)
+  $('build').disabled=busy||(!voice.count()&&!menuActive()&&!iconCount())
+  $('home').classList.toggle('active',menuActive())
+  $('grid').replaceChildren(...matches.map(id=>{
+    const b=document.createElement('button'),img=new Image()
+    b.title=img.alt=title(id)
+    b.id=id+'-tile'
+    b.className='tile'+(id===current?' selected':'')+(saved[id]?' changed':'')
+    b.onclick=()=>select(id)
+    if(saved[id]){
+      const canvas=document.createElement('canvas'), settings=saved[id]
+      img.onload=()=>paint(img,canvas,settings)
+      b.append(canvas)
+    }else{b.append(img)}
+    img.src=gallery[id]
+    if(hero||cursorMode){
+      const label=document.createElement('span')
+      label.textContent=title(id)
+      b.append(label)
+    }
+    return b
+  }))
+  if(!matches.length)$('grid').textContent=only?'Немає доданих предметів за цим запитом':'Нічого не знайдено'
+}
+$('search').oninput=grid
+$('filter').onclick=()=>{only=!only;grid()}
+$('reset').onclick=()=>{
+  if(drawing){layerChange(()=>layers[active].pixels={})}
+  else{autoTint=false;tint='color';setEffects();controls.forEach((el,i)=>el.value=[168,0,100][i])}
+  render()
+}
+async function update(next,message='Збережено в браузері',undo=null){
+  try{await storage('items',next)}catch(e){
+    $('status').textContent='Не вдалося зберегти. Перевір вільне місце у браузері.'
+    return
+  }
+  for(const id of drafts.keys())if(saved[id]!==next[id])drafts.delete(id)
+  saved=next
+  beforeAll=undo
+  $('undoAll').hidden=!beforeAll
+  grid();select(current,false);$('status').textContent=message
+}
+$('save').onclick=()=>update({...saved,[current]:structuredClone(settings())})
+$('remove').onclick=()=>{
+  const next={...saved}
+  delete next[current]
+  update(next)
+}
+$('applyAll').onclick=()=>{
+  const next={...saved}
+  for(const id of ids){
+    const previous=id===current?structuredClone(settings()):saved[id]
+    next[id]=[...values(),previous?.[3]||{},tint,{...previous?.[5],fx:effects()}]
+  }
+  update(next,'Збережено іконок у розділі · '+ids.length+'. Малюнки залишено на своїх іконках.',saved)
+}
+$('undoAll').onclick=()=>{
+  if(beforeAll)update(beforeAll,'Попередній склад мода відновлено')
+}
+$('build').onclick=async()=>{
+  busy=$('build').disabled=true
+  projectStatus('Компіляція текстур…')
+  try{
+    const body=menuActive()?{$menu:menu}:{}
+    if(voice.count())body.$voices=await voice.export()
+    for(const [id,settings] of Object.entries(saved)){
+      if(isCursor(id))continue
+      if(!gallery[id]&&owners.has(id))await loadSpells(owners.get(id))
+      const img=new Image(),canvas=document.createElement('canvas')
+      img.src=gallery[id];await img.decode()
+      paint(img,canvas,settings)
+      body[id]=canvas.toDataURL().split(',')[1]
+    }
+    const res=await fetch('/build',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
+    if(!res.ok)throw Error(await res.text())
+    const a=document.createElement('a')
+    a.href=URL.createObjectURL(await res.blob())
+    a.download='DotaCraft.vpk';a.click()
+    setTimeout(()=>URL.revokeObjectURL(a.href),60000)
+    projectStatus('DotaCraft.vpk готовий · іконок '+Object.keys(body).filter(k=>!k.startsWith('$')).length+(body.$voices?' · звуків '+body.$voices.reduce((n,v)=>n+v.ids.length,0):'')+(body.$menu?' · меню':''))
+  }catch(e){projectStatus('Помилка збірки — '+e.message)}
+  finally{busy=false;$('build').disabled=!voice.count()&&!menuActive()&&!iconCount()}
+}
+function projectStatus(message){
+  const count=iconCount()
+  const skills=Object.keys(saved).filter(id=>owners.has(id)).length
+  $('startStatus').textContent=message||('У моді · предмети '+(count-skills)+' · іконки героїв '+skills+' · звуки '+voice.count()+' · курсори в ZIP '+cursorIds.filter(k=>saved[k]).length+(menuActive()?' · меню':''))
+  if(message){$('characterStatus').textContent=message;$('status').textContent=message;if(!$('voiceStudio').hidden)voice.status(message)}
+  $('build').disabled=busy||(!count&&!menuActive()&&!voice.count())
+  $('landscape').classList.toggle('photo',!!menu.photo)
+  $('landscape').style.backgroundImage=menu.photo?'url(data:image/png;base64,'+menu.photo+')':''
+}
+const remembered=new Map()
+let selectedHero=null,view=''
+function exitTab(){
+  if(!$('voiceStudio').hidden&&!voice.leave())return false
+  requestId++
+  if(current){
+    keepDraft()
+    remembered.set(editorKey(),current)
+    current=null
+  }
+  $('editor').hidden=true
+  view=''
+  return true
+}
+function editorKey(){
+  return cursorMode?'cursors':hero?hero.key+(faceMode?':portrait':''):'items'
+}
+async function characterTab(tab){
+  if(tab===view||!exitTab())return
+  const h=selectedHero
+  view=tab
+  for(const button of $('characterTabs').children)button.classList.toggle('active',button.id===tab)
+  $('characterStatus').textContent=''
+  if(tab==='openVoice'||tab==='tabSfx')voice.open(h,tab==='tabSfx')
+  else await openEditor(h,false,tab==='tabPortrait')
+}
+for(const button of $('characterTabs').children)button.onclick=()=>characterTab(button.id)
+function customize(h){
+  selectedHero=h
+  $('heroPicker').hidden=true
+  $('characterBar').hidden=false
+  $('characterName').textContent=h.name
+  $('face').src=portraits[h.key]
+  $('back').title='Назад до героїв'
+  $('tabPortrait').disabled=!Object.keys(h.faces||{}).length
+  $('openVoice').disabled=!voice.has(h)
+  $('tabSfx').disabled=!voice.has(h,true)
+  characterTab('tabIcons')
+}
+function backToHeroes(){
+  if(!exitTab())return
+  selectedHero=null
+  $('characterBar').hidden=true
+  pickHero()
+}
+$('otherHero').onclick=backToHeroes
+
+let requestId=0
+function leave(){
+  $('build').hidden=false
+  $('heroPicker').hidden=true
+  requestId++
+  keepDraft()
+  if(current)remembered.set(editorKey(),current)
+  current=null
+  $('start').hidden=false
+  $('editor').hidden=$('back').hidden=$('shop').hidden=true
+  projectStatus()
+  window.scrollTo(0,0)
+}
+async function openEditor(nextHero,asCursor=false,asFace=false){
+  const ticket=++requestId
+  if(nextHero){
+    try{await loadSpells(nextHero)}catch(e){projectStatus(e.message);return}
+    if(ticket!==requestId)return
+  }
+  keepDraft()
+  if(current)remembered.set(editorKey(),current)
+  $('heroPicker').hidden=true
+  $('back').title=nextHero?'Назад до героїв':'Назад до головного меню'
+  faceMode=asFace
+  $('editor').classList.toggle('faces',faceMode)
+  hero=nextHero
+  cursorMode=asCursor
+  ids=cursorMode?cursorIds:faceMode?Object.keys(hero.faces):hero?hero.keys:items
+  $('cursorTools').hidden=!cursorMode
+  $('editor').classList.toggle('cursors',cursorMode)
+  $('preview').style.cursor=cursorMode?'crosshair':''
+  $('build').hidden=cursorMode
+  only=false
+  $('start').hidden=true
+  $('editor').hidden=$('back').hidden=false
+  $('editor').classList.toggle('skills',!!hero)
+  $('heroPanel').hidden=true
+  $('shop').hidden=!!hero||cursorMode
+  $('heroInfo').textContent=hero?hero.name+' · '+hero.keys.length+' іконок':''
+  $('sectionTitle').textContent=cursorMode?'Курсори':faceMode?'Портрети':hero?'Здібності':'Магазин'
+  $('search').value=''
+  $('search').placeholder=cursorMode?'Пошук курсора…':faceMode?'Пошук портрета…':hero?'Пошук здібності…':'Пошук предмета…'
+  $('applyAll').textContent=faceMode?'Тонувати всі портрети героя':hero?'Застосувати до всіх здібностей · '+hero.name:'Застосувати до всіх іконок ('+ids.length+')'
+  beforeAll=null;$('undoAll').hidden=true
+  const target=remembered.get(editorKey())||ids.find(id=>saved[id])||(cursorMode?(cursors.cursor_default?'cursor_default':ids[0]):hero?ids[0]:'blink')
+  select(target,false);grid()
+  $('status').textContent=cursorMode?'Збережи курсор перед експортом ZIP':'Збережи зміни, щоб додати їх до VPK'
+  $('grid').scrollTop=0
+  window.scrollTo(0,0)
+}
+let portraits,onlyHeroes=false,scrollHeroes=0
+const heroMarked=h=>voice.marked(h)||[...h.keys,...Object.keys(h.faces||{})].some(key=>saved[key])
+function heroOptions(){
+  const normalize=s=>s.toLowerCase().replace(/[\s_-]/g,'')
+  const q=normalize($('heroSearch').value)
+  const matches=heroes.filter(h=>(!onlyHeroes||heroMarked(h))&&[h.name,h.key,h.name.split(/[ -]+/).map(w=>w[0]).join('')].some(n=>normalize(n).includes(q)))
+
+  $('heroCount').textContent=matches.length
+  $('myHeroes').textContent='У моді · '+heroes.filter(heroMarked).length
+  $('myHeroes').classList.toggle('active',onlyHeroes)
+  $('heroGrid').replaceChildren(...matches.map(h=>{
+    const button=document.createElement('button'),img=new Image(),label=document.createElement('span')
+    button.id='hero-'+h.key
+    button.classList.toggle('marked',heroMarked(h))
+    img.src=portraits[h.key];img.alt=''
+    label.textContent=button.title=h.name
+    button.append(img,label)
+    button.onclick=()=>{
+      scrollHeroes=$('heroGrid').scrollTop
+      customize(h)
+    }
+    return button
+  }))
+  if(!matches.length){
+    const msg=document.createElement('p')
+    msg.textContent=onlyHeroes?'Немає збережених героїв за цим запитом':'Героя не знайдено'
+    $('heroGrid').append(msg)
+  }
+}
+async function pickHero(){
+  const ticket=++requestId
+  if(!portraits)portraits=await (await fetch('/portraits')).json()
+  if(ticket!==requestId)return
+  keepDraft()
+  if(current)remembered.set(editorKey(),current)
+  current=null
+  $('editor').hidden=$('start').hidden=$('shop').hidden=true
+  $('pickerTitle').textContent='Кастомізація персонажа · вибери героя'
+  $('heroPicker').hidden=$('back').hidden=false
+  $('back').title='Назад до головного меню'
+  heroOptions()
+  $('heroGrid').scrollTop=scrollHeroes
+  window.scrollTo(0,0)
+}
+$('heroSearch').oninput=()=>{heroOptions();$('heroGrid').scrollTop=0}
+$('myHeroes').onclick=()=>{onlyHeroes=!onlyHeroes;heroOptions()}
+$('back').onclick=()=>selectedHero?backToHeroes():leave()
+$('openItems').onclick=()=>openEditor(null)
+$('openSkills').onclick=()=>{
+  $('heroSearch').value=''
+  onlyHeroes=false;scrollHeroes=0
+  pickHero()
+}
+
+function cover(id,keys){
+  $(id).replaceChildren(...keys.map(key=>{
+    const img=new Image();img.alt='';img.src=gallery[key];return img
+  }))
+}
+$('itemCount').textContent=items.length+' іконок · перегляд магазину'
+$('skillCount').textContent=heroes.length+' героїв · іконки, портрети, озвучення та звуки'
+cover('itemCover',['blink','rapier','butterfly'])
+projectStatus()
+if(heroes.length){
+  portraits=await (await fetch('/portraits')).json()
+  for(const key of ['axe','invoker','crystal_maiden']){
+    const image=new Image();image.src=portraits[key];image.alt='';$('skillCover').append(image)
+  }
+}else{
+  $('openSkills').disabled=true
+  $('skillCount').textContent=layout.skillError
+}
+

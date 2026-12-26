@@ -1,0 +1,284 @@
+<!doctype html><html lang="uk"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DotaCraft · Dota 2</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0c1016;color:#ebeff6;font:15px "Segoe UI",sans-serif;--mint:#71edc3;--line:#28303c}
+header,footer,.row,label{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header{padding:19px 4%;border-bottom:1px solid var(--line);background:#10151c}
+b{font-size:24px;letter-spacing:-1px}em{color:var(--mint);font-style:normal}small,footer,output{color:#9caabe}
+button,input{font:inherit;color:inherit;border:1px solid var(--line);background:#191f29;border-radius:9px;padding:10px 15px}button{cursor:pointer;font-weight:600}button:hover,.active{border-color:var(--mint);color:var(--mint)}button:disabled{opacity:.5;cursor:default}
+main{max-width:1480px;margin:auto;display:grid;grid-template-columns:1.1fr 1fr;gap:4%;padding:3vh 4%}
+h2{font-size:21px;margin:0}h1{margin:5px 0 18px;font-size:28px}
+#search{width:100%;margin:18px 0 10px}#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(82px,1fr));gap:10px;overflow:auto;max-height:calc(100vh - 232px);padding:4px 8px 6px 3px;scrollbar-color:#354051 transparent}
+.tile{position:relative;padding:0;overflow:hidden;border:2px solid transparent;background:#080b10}
+.tile img,.tile canvas{width:100%;display:block;aspect-ratio:88/64}
+.tile.selected{border-color:var(--mint);box-shadow:0 0 0 2px #71edc333}
+.tile.changed:after{content:'✓';position:absolute;top:2px;right:2px;background:var(--mint);color:#10221e;border-radius:50%;width:18px;font-size:13px}
+article{background:#131922;border:1px solid var(--line);border-radius:18px;padding:clamp(16px,2vw,32px);align-self:start}
+figure{margin:0;flex:1;text-align:center;color:#aab6c8;font-size:13px}
+figure img,figure canvas{width:100%;aspect-ratio:88/64;border-radius:10px;display:block;margin-bottom:7px}
+label{margin:16px 0 6px}input[type=range]{width:100%;padding:0;margin:0;accent-color:var(--mint);cursor:pointer}
+#hue{appearance:none;height:10px;background:linear-gradient(to right,#ff4848,#ff0,#0f0,#0ff,#00f,#f0f,#ff4848)}
+#hue::-webkit-slider-thumb{appearance:none;width:16px;height:16px;border:3px solid white;border-radius:50%;box-shadow:0 0 4px #000}
+#palette{display:flex;gap:12px;margin:18px 0}#palette button{padding:0;width:26px;height:26px;border-radius:50%;border:2px solid #ffffff35}
+#palette button:hover{border-color:white}#save,#build{background:var(--mint);color:#09231a;border:none}#save{flex:1}footer{margin-top:20px;border-top:1px solid var(--line);padding-top:16px;font-size:13px;overflow-wrap:anywhere}
+@media(max-width:840px){main{grid-template-columns:1fr;gap:18px}#grid{max-height:240px}header small{display:none}}
+article,section{min-width:0}
+.tools{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin:10px 0}
+.tools button,.tools input{padding:7px 10px;font-size:14px}
+.tools input[type=color]{padding:2px;width:44px;height:35px;cursor:pointer}
+.tools .active{background:#173b36}
+#viewport{overflow:auto;max-height:48vh;background:#080c12;border-radius:6px}
+#board{display:block;cursor:crosshair;touch-action:none;margin:auto;image-rendering:pixelated}
+#position{margin-left:auto;font:12px monospace}
+article.drawing figure{display:flex;align-items:center;gap:6px}
+article.drawing figure img,article.drawing figure canvas{width:60px;margin:0}
+article.drawing h1{font-size:22px;margin-bottom:10px}
+#palette{flex-wrap:wrap;gap:9px;margin:12px 0}
+#tones button{flex:1;white-space:nowrap}
+#tones button:before{content:"";display:inline-block;width:11px;height:11px;border-radius:50%;background:var(--swatch);box-shadow:0 0 0 1px #ffffff40;margin-right:6px}
+#applyAll,#undoAll{width:100%;margin-top:12px;color:var(--mint);border-color:#366359}
+#hint:empty{display:none}#hint{display:block;margin:6px 0}
+header{flex-wrap:wrap;gap:8px}header .tools{margin:0}
+dialog{color:inherit;width:min(960px,95vw);padding:24px;border-radius:16px;border:1px solid #3d4c60;background:#101820;max-height:94vh}
+dialog::backdrop{background:#03080ccc;backdrop-filter:blur(5px)}
+#shopGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(52px,1fr));gap:4px;margin-top:14px}
+#shopGrid canvas{display:block;width:100%;box-shadow:0 0 0 1px #06090e}
+#shopGrid button{padding:1px;border-radius:2px}
+#scene{aspect-ratio:16/9;background:radial-gradient(ellipse at center,#244956,#0c151f);position:relative;margin:16px 0;overflow:hidden}
+#scene canvas{width:100%;display:block}
+#scene aside{position:absolute;right:2%;top:13%;width:22%;height:76%;display:grid;grid-template-rows:2fr 1fr;gap:6px}
+#scene aside div{background:linear-gradient(145deg,#714442,#1a1724);padding:9%;border:1px solid #b59477;font:600 clamp(10px,1.5vw,18px) Georgia}
+#scene aside div+div{background:linear-gradient(145deg,#34475e,#11171f);grid-row:2}
+#scene nav{position:absolute;top:0;width:100%;padding:1.5%;background:#0c1016cc;word-spacing:14px;font-size:clamp(9px,1.4vw,16px)}
+details{border-top:1px solid var(--line);padding:10px 0}summary{cursor:pointer;color:#c8d5e6}
+#themes button{border-bottom:3px solid var(--accent);flex:1}
+.tools label{margin:0;gap:5px;font-size:14px}
+select{background:#1c2734;color:inherit;padding:7px;border-radius:6px;max-width:160px}
+#tolerance,#opacity{max-width:120px}
+.tools input[type=range]{padding:0}
+.tools input[type=checkbox]{accent-color:var(--mint)}
+#saveMenu{background:var(--mint);color:#10221e}
+#homeDialog{max-height:92vh}
+#start{margin:auto;width:min(1120px,92vw);padding:clamp(38px,10vh,120px) 0}
+#start h1{font-size:clamp(30px,4vw,52px);letter-spacing:-1.6px;margin:10px 0 32px}
+#start>small{color:var(--mint);letter-spacing:2px}
+#sections{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+#sections .cover{height:clamp(132px,19vh,205px)}
+#openCursors .cover{background:radial-gradient(ellipse at bottom,#394c9f,#101d36)}
+#cursorCover img{border:none;box-shadow:none;filter:drop-shadow(0 5px 6px #0009);width:25%}
+.cursors .tile img,.cursors .tile canvas,.cursors figure img,.cursors figure canvas{aspect-ratio:1;object-fit:contain;background:repeating-conic-gradient(#252f40 0 25%,#18222e 0 50%) 0/18px 18px}
+.cursors .tile span{font-size:12px;padding:5px;display:block;overflow-wrap:anywhere}
+.cursors #grid{grid-template-columns:repeat(auto-fill,minmax(110px,1fr));align-items:start}
+#cursorTest{background:#0b121d;border:1px dashed #425972;border-radius:8px;padding:21px;text-align:center;color:#afc1d3}
+#cursorTools input{width:70px}
+#cursorDownload{background:var(--mint);color:#0a1d19}
+#scene video{width:100%;height:100%;position:absolute;inset:0;object-fit:cover}
+#sections strong{font-size:18px!important;margin-inline:14px!important}
+#voiceCover{background:radial-gradient(ellipse at bottom,#923553,#24152b);gap:4px}
+#voiceCover i{width:4px;background:linear-gradient(#ffc2be,#f5699e);border-radius:4px}
+#voiceStudio{width:min(970px,94%);margin:4vh auto}
+#voiceStudio article{margin-top:20px}
+#voiceHead{display:flex;align-items:center;gap:18px}
+#voicePortrait{width:132px;border-radius:12px}
+#voiceGroups{display:flex;gap:7px;flex-wrap:wrap;margin:18px 0}
+#voiceGroups button{padding:8px 12px;font-size:14px}
+#voiceGroups button.used:after{content:' ✓';color:var(--mint)}
+#voiceStudio audio{display:block;width:100%;margin:10px 0 18px}
+#voiceStudio select{max-width:100%;width:100%}
+#voiceStudio label{justify-content:flex-start}
+#voiceStudio input{accent-color:var(--mint)}
+#record{background:#882348;color:white}
+#record.live{background:#df3554}
+#saveVoice{background:var(--mint);color:#10221e}
+#voiceColumns{display:grid;grid-template-columns:1fr 1fr;gap:22px}
+#voiceColumns>div{min-width:0}
+#voiceStatus{color:#c6dbdf;overflow-wrap:anywhere}
+@media(max-width:1050px){#sections{grid-template-columns:repeat(2,1fr)}.cover img{max-width:110px}}
+@media(max-width:700px){#voiceColumns{grid-template-columns:1fr;gap:0}#voiceHead{flex-wrap:wrap}}
+#sections button{border-radius:18px;text-align:left;padding:0;overflow:hidden;background:#151d27;transition:transform .18s,border-color .18s}
+#sections button:hover{transform:translateY(-4px)}
+#sections strong,#sections small{display:block;margin:18px 20px 0}
+#sections strong{font-size:21px}
+#sections strong:after{content:'→';float:right;color:var(--mint)}
+#sections small{font-weight:400;margin:6px 20px 22px;font-size:14px}
+.cover{height:clamp(155px,20vw,230px);display:flex;align-items:center;justify-content:center;background:radial-gradient(ellipse at bottom,#286d61,#101e27);overflow:hidden}
+#openSkills .cover{background:radial-gradient(ellipse at bottom,#623f99,#171930)}
+.cover img{width:29%;border-radius:11%;transform:rotate(-13deg);box-shadow:0 12px 22px #04091499;border:2px solid #ffffff36}
+.cover img:nth-child(2){z-index:1;transform:translateY(-10%) scale(1.25)}
+.cover img:last-child{transform:rotate(13deg)}
+#landscape{background:radial-gradient(circle at 65% 40%,#ffe8ad 0 10%,transparent 10.5%),linear-gradient(#352653,#cf7367 55%,#fac583);position:relative;background-size:cover;background-position:center}
+#landscape:before,#landscape:after{content:'';position:absolute;inset:0;background:#432f51;clip-path:polygon(0 30%,25% 64%,40% 49%,56% 68%,85% 45%,100% 54%,100% 100%,0 100%)}
+#landscape:after{background:#171c30;clip-path:polygon(0 66%,24% 77%,40% 65%,68% 80%,100% 38%,100% 100%,0 100%)}
+#landscape.photo:before,#landscape.photo:after{display:none}
+#startStatus{margin-top:25px;color:#aabccf}
+#back{font-size:21px;padding:5px 13px}
+#heroPanel{margin-top:15px}
+#heroPicker{max-width:1420px;margin:0 auto;padding:3vh 4%}
+#heroSearch,#wallSearch{width:100%;margin:12px 0}
+#heroGrid,#wallGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(139px,1fr));gap:12px;overflow:auto;max-height:calc(100dvh - 232px);padding:4px;scrollbar-color:#354051 transparent}
+#heroGrid button,#wallGrid button{padding:0;overflow:hidden;background:#151f2c;position:relative;align-self:start}
+#heroGrid img,#wallGrid img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover}
+#heroGrid span,#wallGrid span{display:block;padding:8px 4px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;font-size:13px}
+#heroGrid button.marked:after,#wallGrid button.original:after{position:absolute;top:4px;right:4px;content:'✓';border-radius:5px;color:#09221a;background:var(--mint);padding:2px 6px;font-size:11px}
+#wallGrid button.original:after{content:'Відеокадр'}
+#heroGrid button:hover,#wallGrid button:hover{box-shadow:0 0 0 2px #71edc333}
+#wallGrid{max-height:47vh;grid-template-columns:repeat(auto-fill,minmax(155px,1fr))}
+#wallLibrary{margin:12px 0}
+#wallLibrary summary{color:var(--mint);font-weight:600}
+#heroGrid p,#wallGrid p{grid-column:1/-1}
+#homeDialog:has(#wallLibrary[open]) #scene{max-width:460px;margin:8px auto}
+.skills .tile img,.skills .tile canvas,.skills figure img,.skills figure canvas{aspect-ratio:1}
+.skills .tile span{display:block;font-size:12px;padding:5px 3px;overflow-wrap:anywhere}
+.skills #grid{grid-template-columns:repeat(auto-fill,minmax(104px,1fr));align-items:start;max-height:55vh}
+.skills figure img,.skills figure canvas{max-width:170px;display:block;margin:auto}
+#brushSize{max-width:160px}
+#brushTools{gap:12px}
+#brushDot{display:inline-block;border-radius:50%;background:var(--mint)}
+@media(max-width:760px){#sections{grid-template-columns:1fr}#sections .cover{height:120px}#sections .cover img{max-width:72px}#start{padding:24px 0}#start h1{margin-bottom:16px}}
+[hidden]{display:none!important}
+
+#sections{grid-template-columns:repeat(2,1fr)}
+#sections strong{font-size:20px!important}
+#characterBar{max-width:1480px;margin:20px auto 0;padding:0 4%}
+.characterHead{display:flex;gap:14px;align-items:center}
+.characterHead img{width:115px;border-radius:9px;box-shadow:0 0 0 1px #496474}
+.characterHead button{margin-left:auto}
+#characterTabs{margin:16px 0 8px;border-bottom:1px solid var(--line);padding-bottom:12px}
+#characterTabs button{padding:10px 16px}
+#characterStatus{color:var(--mint)}
+#voiceStudio{width:min(1040px,92%);margin:18px auto}
+#voiceGroups{max-height:200px;overflow:auto;padding:4px;scrollbar-color:#354051 transparent}
+#soundSearch{margin-top:12px;width:100%}
+.faces .tile img,.faces .tile canvas,.faces figure img,.faces figure canvas{aspect-ratio:auto;object-fit:contain;max-height:220px}
+.faces .tile img,.faces .tile canvas{height:125px}
+.faces #grid{grid-template-columns:repeat(auto-fit,minmax(115px,1fr))}
+.faces .tile span{min-height:48px}
+@media(max-width:760px){#sections{grid-template-columns:1fr}.characterHead img{width:75px}#characterTabs button{padding:8px}}
+</style>
+<header><div class="tools"><button hidden id="back" title="Назад до головного меню" aria-label="Назад">←</button><b>◈ Dota<em>Craft</em>　<small>Dota 2</small></b></div><button hidden id="shop">Перегляд магазину</button><button id="build" disabled>Зібрати VPK</button></header>
+<section id="start">
+<small>МАЙСТЕРНЯ DOTA 2</small><h1>Що редагуємо?</h1>
+<div id="sections">
+<button id="openItems"><span class="cover" id="itemCover"></span><strong>Іконки предметів</strong><small id="itemCount">Магазин</small></button>
+<button id="home"><span id="landscape" class="cover"></span><strong>Фон і події</strong><small>Фото та банери головного меню</small></button>
+<button id="openSkills"><span class="cover" id="skillCover"></span><strong>Кастомізація персонажа</strong><small id="skillCount">Іконки, портрети, озвучення та звуки</small></button>
+<button id="openCursors"><span class="cover" id="cursorCover"></span><strong>Курсори</strong><small id="cursorCount">Імпорт PNG та малювання</small></button>
+</div>
+<p id="startStatus" role="status">Завантаження каталогу…</p>
+</section>
+<section id="heroPicker" hidden>
+<div class="row"><h2><span id="pickerTitle">Вибери героя</span> <small id="heroCount"></small></h2><button id="myHeroes">У моді · 0</button></div>
+<input id="heroSearch" type="search" placeholder="Пошук героя, наприклад Invoker…" aria-label="Пошук героя">
+<div id="heroGrid"></div>
+</section>
+<section id="characterBar" hidden>
+<div class="characterHead"><img id="face" alt=""><div><small>КАСТОМІЗАЦІЯ ПЕРСОНАЖА</small><h2 id="characterName"></h2></div><button id="otherHero">← Герої</button></div>
+<div class="tools" id="characterTabs">
+<button id="tabIcons">Іконки здібностей</button><button id="tabPortrait">Портрети</button>
+<button id="openVoice">Озвучення</button><button id="tabSfx">Звуки здібностей</button>
+</div><small id="characterStatus" role="status"></small>
+</section>
+<section id="voiceStudio" hidden>
+
+<article>
+<h2 id="soundHeading">Основні репліки</h2><input hidden type="search" id="soundSearch" placeholder="Пошук звуку, наприклад Sun Strike" aria-label="Пошук звуку">
+<div id="voiceGroups"></div>
+<div id="voiceColumns">
+<div><label for="variant">Варіант репліки</label><select id="variant"></select>
+<label id="originalLabel" for="originalVoice">Оригінал Dota 2 · RU</label><audio id="originalVoice" controls preload="none"></audio>
+<button id="baseVoice" hidden>Послухати базову версію (EN)</button>
+<small id="soundHelp">Гра вибирає репліки з кількох варіантів. Для деяких героїв це звуки або свист.</small></div>
+<div><div class="tools"><button id="record">● Записати</button><button id="importVoice">Імпорт аудіо</button><input id="voiceFile" type="file" hidden accept="audio/*,.wav,.mp3,.ogg,.webm,.m4a"></div>
+<small>До 15 секунд · WAV, MP3, OGG та інші формати браузера</small>
+<label for="newVoice" id="takeLabel">Твій дубль</label><audio id="newVoice" controls></audio>
+<label><input type="checkbox" id="wholeGroup"><span id="wholeLabel"></span></label>
+<div class="tools"><button id="saveVoice" disabled>Зберегти в моді</button><button id="removeVoice" hidden>Повернути оригінал</button></div></div>
+</div>
+<footer><span id="voiceStatus" role="status">Вибери дію, потім запиши або імпортуй репліку.</span></footer>
+</article></section>
+<dialog id="shopDialog">
+<div class="row"><h2>Магазин · макет</h2><button onclick="this.closest('dialog').close()">Закрити</button></div>
+<p>Збережені іконки мода та поточний ескіз. Натисни на предмет для редагування.</p>
+<div id="shopGrid"></div></dialog>
+<dialog id="homeDialog">
+<div class="row"><button onclick="this.closest('dialog').close()">← Назад</button><h2>Фон і події · макет</h2></div>
+<div id="scene"><canvas id="wall" width="1920" height="1080"></canvas><video id="wallVideo" muted loop playsinline autoplay hidden></video><nav>ГОЛОВНА ГЕРОЇ МАГАЗИН ПЕРЕГЛЯД</nav><aside><div id="topBanner">Верхня подія</div><div id="bottomBanner">Нижня подія</div></aside></div>
+<div class="tools"><button id="uploadWall">Імпорт фото</button><input hidden id="wallFile" type="file" accept="image/png,image/jpeg,image/webp"><button id="uploadMovie">GIF або відео</button><input hidden id="movieFile" type="file" accept="image/gif,video/mp4,video/webm,video/quicktime,.gif,.mp4,.webm,.mov"><button id="defaultWall">Стандартний фон</button>
+<label><input type="checkbox" id="showTop" checked>Верхня картка</label><label><input type="checkbox" id="showBottom" checked>Нижня картка</label></div>
+<small>Кадрування по центру 16:9. GIF і відео до 200 МіБ · перші 60 секунд · повтор без звуку · 720p. Перемикачі керують банерами меню.</small>
+<details id="wallLibrary"><summary>Готові фони · Dota 2 Mod Manager <span id="wallCount"></span></summary>
+<small>Статичні фони з локального каталогу. Для завантажених відео беремо кадр, для решти — зображення з попереднього перегляду.</small>
+<input id="wallSearch" type="search" placeholder="Назва фону…" aria-label="Пошук фону">
+<div id="wallGrid"></div></details>
+<footer><span id="wallStatus">Експериментально · вигляд залежить від версії Dota 2</span><button id="saveMenu">Зберегти для VPK</button></footer>
+</dialog>
+<main hidden id="editor"><section><div class="row"><h2><span id="sectionTitle">Магазин</span> <small id="count"></small></h2><button id="filter">У моді · 0</button></div>
+<div id="heroPanel" hidden><div class="row"><small id="heroInfo"></small><button id="switchHero">← До героїв</button></div></div>
+<input type="search" placeholder="Пошук за назвою, наприклад Blink…" id="search" aria-label="Пошук"><div id="grid"></div></section>
+<article><small>РЕДАКТОР ІКОНКИ</small><h1 id="name"></h1>
+<div id="cursorTools" hidden>
+<div id="cursorTest">Наведи мишу для перевірки курсора</div>
+<div class="tools">Точка кліку <label>X <input id="hotX" type="number" min="0" value="0"></label><label>Y <input id="hotY" type="number" min="0" value="0"></label><button id="cursorDownload">Зібрати ZIP</button></div>
+<small>Клацни на зображенні «Після змін», щоб указати точку кліку. До ZIP увійдуть збережені курсори. Вони встановлюються окремо від VPK.</small>
+</div>
+<div class="row"><figure><img id="original" alt="Оригінал">Оригінал</figure><figure><canvas id="preview"></canvas>Після змін</figure></div>
+<div class="tools"><button id="tone" class="active">Тонування</button><button id="pixels">Пікселі</button>
+<button id="importIcon">Імпорт PNG</button><input type="file" hidden id="iconFile" accept="image/png"><button id="restoreIcon" hidden>Повернути основу</button></div>
+<div id="tints">
+<div class="tools" id="themes"></div>
+<div class="tools" id="tones">
+<button data-tone="color" style="--swatch:conic-gradient(red,yellow,lime,cyan,blue,magenta,red)">Колір</button>
+<button data-tone="gray" style="--swatch:#9098a1">Сірий</button>
+<button data-tone="white" style="--swatch:white">Білий</button>
+<button data-tone="black" style="--swatch:black">Чорний</button>
+</div>
+<div id="huePanel">
+<label for="hue">Колір <output></output></label><input type="range" id="hue" max="360" value="168">
+<div id="palette"></div>
+</div>
+<small id="hint"></small>
+<label for="strength">Сила тонування <output></output></label><input type="range" id="strength" max="100" value="85">
+<label for="light">Яскравість <output></output></label><input type="range" id="light" min="30" max="180" value="100">
+<details><summary>Ефекти</summary><div class="tools">
+<label><input id="negative" type="checkbox">Негатив</label>
+<label><input id="glow" type="checkbox">Світіння</label>
+<label><input id="outline" type="checkbox">Контури</label>
+<label><input id="gradient" type="checkbox">Градієнт</label>
+</div><div class="tools">
+<label>Початок і контур <input id="startColor" type="color" value="#5b21b6"></label>
+<label>Кінець <input id="endColor" type="color" value="#00ffc8"></label>
+</div><label for="intensity">Сила ефектів</label><input id="intensity" type="range" value="65"></details>
+<button id="applyAll"></button>
+<button id="undoAll" hidden>Скасувати застосування до всіх</button>
+</div>
+<div id="drawing" hidden>
+<div class="tools">
+<input type="color" value="#ff426f" id="ink" aria-label="Колір олівця">
+<button id="pen" class="active">Олівець</button><button id="pick">Піпетка</button><button id="erase" title="Повернути піксель під малюнком">Гумка</button>
+<button id="fill">Заливка</button><button id="replace">Замінити колір</button>
+</div>
+<div class="tools" id="brushTools"><label>Ширина <input type="range" id="brushSize" min="1" max="32" value="1"><span id="brushText">1 px</span></label><span id="brushDot"></span></div>
+<div class="tools" id="rangeTools" hidden><label>Допуск <input type="range" id="tolerance" min="0" max="255" value="32"><span id="tolText">32</span></label><small id="rangeHelp"></small></div>
+<div id="viewport"><canvas id="board" aria-label="Малювання по пікселях"></canvas></div>
+<div class="tools">
+<button id="undo" title="Скасувати (Ctrl+Z)">↶</button><button id="redo" title="Повторити (Ctrl+Y)">↷</button>
+<button id="minus" aria-label="Зменшити">−</button><small id="zoom"></small><button id="plus" aria-label="Збільшити">+</button>
+<button id="lines" class="active">Сітка</button><small id="position"></small>
+</div>
+<details open><summary>Шари · зверху вниз</summary>
+<div class="tools"><select id="layerList" aria-label="Активний шар"></select>
+<button id="addLayer">+ Шар</button><button id="upLayer" title="Вище">↑</button><button id="downLayer" title="Нижче">↓</button><button id="deleteLayer">Видалити</button></div>
+<div class="tools"><label><input type="checkbox" id="visibleLayer" checked>Видимий</label>
+<label>Непрозорість <input type="range" id="opacity" value="100"><span id="alphaText">100%</span></label></div>
+<small>Гумка й скидання діють на вибраний шар. Основа завжди під шарами.</small></details>
+</div>
+<div class="row" style="margin-top:24px"><button id="reset">Скинути</button><button id="save">Додати до мода</button></div>
+<footer><span id="status" role="status">Зміни зберігаються в цьому браузері</span><button id="remove" hidden>Вилучити</button></footer>
+</article></main>
+<script type="module" src="/editor.mjs"></script></html>
+
+
+
+
+
+
