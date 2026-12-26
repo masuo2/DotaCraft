@@ -16,6 +16,7 @@ import {announcerRows,announcers} from '../announcer.mjs'
 import {menuSources} from '../menu.mjs'
 import {cursorLibrary} from '../cursors.mjs'
 import {wav} from './helpers.mjs'
+import {parseKv,writeKv,meshDmx,readMesh,vmat} from '../forge.mjs'
 
 function temp(t){
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'dotacraft-unit-'))
@@ -171,4 +172,19 @@ test('3D-моделі: один файл із текстурами, станда
   assert.deepEqual(defaultItems(item(1,'default_item')+item(2,'wearable')),{axe:[{slot:'head',model:'models/1.vmdl'}]})
   assert.ok(modelPath('models/heroes/axe/axe.vmdl_c'))
   for(const bad of ['../a.vmdl_c','models/../../a.vmdl_c','a.vmdl_c,b','C:/a.vmdl_c','models/a.vtex_c',undefined,'-o.vmdl_c '])assert.ok(!modelPath(bad),String(bad))
+})
+
+test('майстерня пише моделі, які можна прочитати назад, і відхиляє зіпсовані дані',()=>{
+  const tree={rootNode:{_class:'RootNode',children:[{name:'a "b"',list:[1,-2.5,true,null],empty:[]}]}}
+  assert.deepEqual(parseKv(writeKv(tree)),tree)
+  assert.throws(()=>parseKv('{ a = '),/прочитати модель/)
+  const bones=[{_class:'Bone',name:'root',origin:[0,0,0],angles:[0,0,0],children:[{_class:'Bone',name:'hand',origin:[1,0,0],angles:[0,90,0]}]}]
+  const f=a=>Buffer.from(new Float32Array(a).buffer).toString('base64'),image=Buffer.alloc(24);image.writeUInt32BE(0x89504e47);image.writeUInt32BE(16,16);image.writeUInt32BE(16,20)
+  const good={position:f([0,0,0,1,0,0,0,1,0]),normal:f([0,0,1,0,0,1,0,0,1]),uv:f([0,0,1,0,0,1]),index:Buffer.from(new Uint32Array([0,1,2]).buffer).toString('base64'),image:image.toString('base64')}
+  const dmx=meshDmx({bones,bone:'hand',meshes:[readMesh(good)],materials:['materials/x.vmat']})
+  assert.ok(dmx.toString('latin1').startsWith('<!-- dmx encoding binary 9 format model 22 -->\n\0'))
+  assert.throws(()=>meshDmx({bones,bone:'nope',meshes:[],materials:[]}),/кістки/)
+  const big=Buffer.from(image);big.writeUInt32BE(4096,16)
+  for(const spoil of [{index:Buffer.from(new Uint32Array([0,1,9]).buffer).toString('base64')},{position:f([NaN,0,0,1,0,0,0,1,0])},{uv:f([0])},{image:'AAAA'},{image:big.toString('base64')}])assert.throws(()=>readMesh({...good,...spoil}),/3D-модел/)
+  assert.ok(!vmat('x.png',{shine:'"\n"evil" "1',glow:{}}).includes('evil'))
 })

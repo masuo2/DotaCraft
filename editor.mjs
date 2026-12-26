@@ -135,7 +135,9 @@ await Promise.all(Object.values(saved).map(v=>v[5]?.base?decode(v[5].base):null)
 let menu=await storage('menu')||{}
 // Файли імпортованого VPK, які редактор не змінює, а лише додає до збірки.
 const rest=await storage('rest')
-const canBuild=()=>!!(voice.count()||menuActive()||iconCount()||rest)
+let parts3d=await storage('models')||{}
+const partCount=()=>Object.keys(parts3d).length
+const canBuild=()=>!!(partCount()||voice.count()||menuActive()||iconCount()||rest)
 const voice=await voiceEditor(storage,()=>{projectStatus();packOptions()},modSounds)
 let faceMode=false
 const menuActive=()=>!!(menu.movie||menu.photo||menu.hideTop||menu.hideBottom)
@@ -729,6 +731,7 @@ $('build').onclick=async()=>{
   try{
     const body=menuActive()?{$menu:menu}:{}
     if(voice.count())body.$voices=await voice.export()
+    if(partCount())body.$models=Object.values(parts3d).map(p=>p.build)
     if(rest)body.$rest=await Promise.all(rest.packs.map(base64))
     for(const [id,settings] of Object.entries(saved)){
       if(isCursor(id))continue
@@ -744,7 +747,7 @@ $('build').onclick=async()=>{
     a.href=URL.createObjectURL(await res.blob())
     a.download='DotaCraft.vpk';a.click()
     setTimeout(()=>URL.revokeObjectURL(a.href),60000)
-    projectStatus([t('DotaCraft.vpk готовий'),t('іконки {n}',{n:Object.keys(body).filter(k=>!k.startsWith('$')).length}),body.$voices&&t('звуки {n}',{n:body.$voices.reduce((n,v)=>n+v.ids.length,0)}),body.$menu&&t('меню'),rest&&t('інші файли {n}',{n:rest.count})].filter(Boolean).join(' · '))
+    projectStatus([t('DotaCraft.vpk готовий'),t('іконки {n}',{n:Object.keys(body).filter(k=>!k.startsWith('$')).length}),body.$voices&&t('звуки {n}',{n:body.$voices.reduce((n,v)=>n+v.ids.length,0)}),body.$menu&&t('меню'),body.$models&&t('3D-деталі {n}',{n:body.$models.length}),rest&&t('інші файли {n}',{n:rest.count})].filter(Boolean).join(' · '))
   }catch(e){projectStatus(t('Помилка збірки — {message}',{message:e.message}))}
   finally{busy=false;$('build').disabled=!canBuild()}
 }
@@ -753,8 +756,8 @@ function projectStatus(message){
   const skills=Object.keys(saved).filter(id=>owners.has(id)).length,own=Object.keys(saved).filter(isMod).length
   const cursorTotal=cursorIds.filter(k=>saved[k]).length
   // Для імпортованого мода нулі не показуються: замість них видно, що в ньому є.
-  const edited=mod?[count-skills-own&&t('предмети {n}',{n:count-skills-own}),skills&&t('іконки героїв {n}',{n:skills}),own&&t('іконки мода {n}',{n:own}),voice.count()&&t('звуки {n}',{n:voice.count()}),cursorTotal&&t('курсори в ZIP {n}',{n:cursorTotal}),menuActive()&&t('меню')].filter(Boolean):[]
-  $('startStatus').textContent=message||(mod?t('Для правки готово · {list}',{list:edited.join(' · ')||t('змін ще немає')}):t('У моді · предмети {items} · іконки героїв {skills} · звуки {sounds} · курсори в ZIP {cursors}',{items:count-skills,skills,sounds:voice.count(),cursors:cursorTotal})+(menuActive()?' · '+t('меню'):'')+(rest?' · '+t('інші файли {n}',{n:rest.count}):''))
+  const edited=mod?[count-skills-own&&t('предмети {n}',{n:count-skills-own}),skills&&t('іконки героїв {n}',{n:skills}),own&&t('іконки мода {n}',{n:own}),voice.count()&&t('звуки {n}',{n:voice.count()}),cursorTotal&&t('курсори в ZIP {n}',{n:cursorTotal}),menuActive()&&t('меню'),partCount()&&t('3D-деталі {n}',{n:partCount()})].filter(Boolean):[]
+  $('startStatus').textContent=message||(mod?t('Для правки готово · {list}',{list:edited.join(' · ')||t('змін ще немає')}):t('У моді · предмети {items} · іконки героїв {skills} · звуки {sounds} · курсори в ZIP {cursors}',{items:count-skills,skills,sounds:voice.count(),cursors:cursorTotal})+(menuActive()?' · '+t('меню'):'')+(partCount()?' · '+t('3D-деталі {n}',{n:partCount()}):'')+(rest?' · '+t('інші файли {n}',{n:rest.count}):''))
   if(message){$('characterStatus').textContent=message;$('status').textContent=message;if(!$('voiceStudio').hidden)voice.status(message)}
   $('build').disabled=busy||!canBuild()
   $('landscape').classList.toggle('photo',!!menu.photo)
@@ -868,7 +871,7 @@ $('openModels').onclick=async()=>{
   const mine=++requestId
   $('openModels').disabled=true
   try{
-    viewer??=(await import('./viewer.mjs')).createViewer({loadMod:()=>rest.packs[0]})
+    viewer??=(await import('./viewer.mjs')).createViewer({loadMod:()=>rest.packs[0],saved:()=>parts3d,store:async next=>{await storage('models',next);parts3d=next;projectStatus()}})
     if(mine!==requestId)return
     $('start').hidden=true;$('modelStudio').hidden=$('back').hidden=false
     $('back').title=t('Назад до головного меню')
@@ -880,18 +883,26 @@ $('modelHero').replaceChildren(new Option(t('Вибери героя'),''),...he
 $('modelHero').disabled=!layout.models
 $('modelHero').onchange=e=>{
   const h=heroes.find(h=>h.key===e.target.value)
-  if(h){$('modelMod').value='';viewer.hero(h.key,h.name)}
+  if(h)pickModel('modelHero',h.key,()=>viewer.hero(h.key,h.name))
+}
+// Якщо людина передумала, список повертається до відкритої моделі.
+let shownModel=['','']
+async function pickModel(id,value,open){
+  const before=shownModel
+  shownModel=[id,value]
+  if(await open()===false)shownModel=before
+  for(const key of ['modelHero','modelMod'])$(key).value=shownModel[0]===key?shownModel[1]:''
 }
 $('modelModBox').hidden=!modModels.length||!rest||!layout.models
 $('modelMod').replaceChildren(new Option(t('Вибери модель'),''),...modModels.map(f=>new Option(f.replace(/^models\//,'').replace('.vmdl_c',''),f)))
-$('modelMod').onchange=e=>{if(e.target.value){$('modelHero').value='';viewer.fromMod(e.target.value)}}
-async function ownModel(files){if(await viewer.own(files))$('modelHero').value=$('modelMod').value=''}
+$('modelMod').onchange=e=>{const file=e.target.value;if(file)pickModel('modelMod',file,()=>viewer.fromMod(file))}
+const ownModel=files=>pickModel('','',()=>viewer.own(files))
 $('importModel').onclick=()=>$('modelFile').click()
 $('modelFile').onchange=async e=>{const files=[...e.target.files];e.target.value='';if(files.length)await ownModel(files)}
 // Файл, кинутий повз полотно, не має замінити собою сторінку редактора.
 $('modelStudio').ondragover=e=>{e.preventDefault();$('modelStage').classList.add('drop')}
 $('modelStudio').ondragleave=()=>$('modelStage').classList.remove('drop')
-$('modelStudio').ondrop=e=>{e.preventDefault();$('modelStage').classList.remove('drop');if(e.dataTransfer.files.length)ownModel(e.dataTransfer.files)}
+$('modelStudio').ondrop=e=>{e.preventDefault();$('modelStage').classList.remove('drop');if(e.dataTransfer.files.length)viewer.active()?viewer.drop(e.dataTransfer.files):ownModel(e.dataTransfer.files)}
 
 let requestId=0
 function leave(){
@@ -1023,7 +1034,7 @@ if(heroes.length){
   $('skillCount').textContent=t(layout.skillError)
 }
 
-const unsaved=()=>{keepDraft();return drafts.size+(voice.unsaved()?1:0)}
+const unsaved=()=>{keepDraft();return drafts.size+(voice.unsaved()?1:0)+(viewer?.dirty()?1:0)}
 const mayLeave=()=>{
   const n=unsaved()
   return !n||confirm(t('Незбережених чернеток: {n}. Якщо продовжити, вони зникнуть. Продовжити?',{n}))

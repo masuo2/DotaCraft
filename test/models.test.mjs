@@ -54,4 +54,77 @@ describe('3D-перегляд',{skip:missing,timeout:240000},()=>{
     assert.equal((await fetch(origin+'/mod-model',{method:'POST',headers:{origin:'https://example.com'},body:'x'})).status,404)
     assert.equal((await fetch(origin+'/vendor/three/../../.env')).status,404)
   })
+
+  test('майстерня додає фігуру й власну модель, ховає оригінал і складає деталь у VPK',async()=>{
+    const p=await page('workshop')
+    const status=(text,timeout)=>p.see(text+".test(document.querySelector('#modelStatus').textContent)",timeout)
+    const value=(id,v)=>p.run("(e=>{e.value="+JSON.stringify(v)+";e.dispatchEvent(new Event('input'));e.dispatchEvent(new Event('change'))})(document.querySelector('#"+id+"'))")
+    const get=id=>p.run("document.querySelector('#"+id+"').value")
+    const rows=()=>p.run("[...document.querySelectorAll('#workList .layerRow>button:first-child')].map(b=>b.textContent).join()")
+    const hero=async()=>{
+      await p.click('openModels');await p.see("!document.querySelector('#modelStudio').hidden")
+      await value('modelHero','axe');await status('/Готово/',60000)
+    }
+    await hero()
+    assert.equal(await get('modelPart'),'models/heroes/axe/axe_weapon.vmdl_c')
+    await p.click('workSave');await status('/сховай оригінал/')
+    await value('modelClip','')
+    await p.run("document.querySelector('[data-shape=box]').click()")
+    await p.see("!document.querySelector('#workProps').hidden")
+    assert.equal(await rows(),'Оригінальна деталь,Куб')
+
+    // Стрілка під мишею рухає куб, а камера в цей час стоїть.
+    const box=await p.run("(b=>[b.x+b.width/2,b.y+b.height/2])(document.querySelector('#modelCanvas').getBoundingClientRect())"),place=async()=>[await get('moveX'),await get('moveY'),await get('moveZ')].join()
+    const before=await place()
+    let moved=false
+    for(let r=0;r<=160&&!moved;r+=20)for(let a=0;a<(r?12:1)&&!moved;a++){
+      const x=box[0]+r*Math.cos(a*Math.PI/6),y=box[1]+r*Math.sin(a*Math.PI/6)
+      await p.mouse('mouseMoved',x,y);await p.mouse('mousePressed',x,y);await p.mouse('mouseMoved',x+15,y+15);await p.mouse('mouseMoved',x+30,y+20)
+      moved=await place()!==before
+      if(!moved)await p.mouse('mouseMoved',x+6,y)
+      await p.mouse('mouseReleased',x+(moved?30:6),y+(moved?20:0))
+    }
+    assert.ok(moved,'стрілки не рухають куб')
+    await p.click('workUndo');await p.see("!document.querySelector('#workRedo').disabled");assert.equal(await place(),before)
+    await p.click('workRedo');await p.see("document.querySelector('#workRedo').disabled");assert.notEqual(await place(),before)
+
+    for(const [id,v] of [['moveX','10'],['moveY','20'],['moveZ','30'],['turnX','0'],['turnY','0'],['turnZ','90'],['sizeX','40'],['sizeY','60'],['sizeZ','80'],['workColor','#ff0000'],['workGlow','50']])await value(id,v)
+    await p.click('workCopy');await p.see("document.querySelectorAll('#workList .layerRow').length===3")
+    await p.run("document.querySelector('#workList .layerRow:last-child .eye').click()");await p.see("document.querySelectorAll('#workList .layerRow').length===2")
+    await p.click('hideOriginal')
+
+    // Власна модель: трикутник, перенесений і збільшений вузлом сцени.
+    const bin=Buffer.alloc(36);[0,0,0,1,0,0,0,1,0].forEach((v,i)=>bin.writeFloatLE(v,i*4))
+    const file=path.join(dir,'Мій меч.gltf')
+    fs.writeFileSync(file,JSON.stringify({asset:{version:'2.0'},scene:0,scenes:[{nodes:[0]}],nodes:[{mesh:0,scale:[2,2,2],translation:[5,0,0]}],meshes:[{primitives:[{attributes:{POSITION:0}}]}],
+      accessors:[{bufferView:0,componentType:5126,count:3,type:'VEC3',min:[0,0,0],max:[1,1,0]}],bufferViews:[{buffer:0,byteLength:36}],buffers:[{uri:'data:application/octet-stream;base64,'+bin.toString('base64'),byteLength:36}]}))
+    await p.file('addModelFile',file);await status('/Модель додано/')
+    assert.equal(await rows(),'Оригінальна деталь,Куб,Мій меч')
+    await p.click('workSave');await status('/Деталь додано/')
+
+    const check=files=>{
+      const names=[...files.keys()]
+      assert.ok(names.includes('models/heroes/axe/axe_weapon.vmdl_c'))
+      assert.equal(names.filter(n=>/^materials\/dotacraft\/heroes_axe_axe_weapon\/m\d\.vmat_c$/.test(n)).length,2)
+      assert.ok(names.every(n=>n==='models/heroes/axe/axe_weapon.vmdl_c'||n.startsWith('materials/dotacraft/heroes_axe_axe_weapon/')),names.join())
+    }
+    // Після перезавантаження сцена й мод на місці.
+    await p.reload();await hero()
+    assert.equal(await rows(),'Оригінальна деталь,Куб,Мій меч');assert.equal(await p.run("document.querySelector('#hideOriginal').checked"),true)
+    const built=await p.build();check(built)
+    // Готову модель читає сам редактор: куб стоїть там, де його поставили.
+    const saved=await p.run("new Promise(ok=>{const r=indexedDB.open('ItemTint');r.onsuccess=()=>{const db=r.result,s=db.objectStoreNames[0],g=db.transaction(s).objectStore(s).get('models');g.onsuccess=()=>ok(g.result)}})")
+    const part=saved['models/heroes/axe/axe_weapon.vmdl_c'],b=Buffer.from(part.build.meshes[0].position,'base64'),points=Array.from({length:b.length/12},(_,i)=>[0,4,8].map(k=>b.readFloatLE(i*12+k)))
+    const range=k=>[Math.min(...points.map(q=>q[k])),Math.max(...points.map(q=>q[k]))].map(v=>+v.toFixed(3)+0)
+    // Поворот на 90° навколо Z міняє місцями ширину й висоту.
+    assert.deepEqual([range(0),range(1),range(2)],[[-.2,.4],[0,.4],[-.1,.7]])
+    assert.equal(part.build.meshes[0].glow,.5);assert.equal(part.build.bone,'axe_1')
+
+    const bad=await fetch(origin+'/build',{method:'POST',headers:{origin,'Content-Type':'application/json'},body:JSON.stringify({$models:[{...part.build,file:'models/heroes/axe/axe.vmdl_c'}]})})
+    assert.equal(bad.status,500);assert.match(await bad.text(),/не можна замінити/)
+    await p.run("window.confirm=()=>true")
+    await p.click('workForget');await status('/Повернуто оригінал/')
+    assert.equal(await rows(),'Оригінальна деталь');assert.equal(await p.run("document.querySelector('#hideOriginal').checked"),false)
+    assert.deepEqual(p.errors,[])
+  })
 })

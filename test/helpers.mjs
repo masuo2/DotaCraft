@@ -121,6 +121,7 @@ export async function launchChrome(exe,profile){
         const {nodeId}=await call('DOM.querySelector',{nodeId:root.nodeId,selector:'#'+id},sessionId)
         await call('DOM.setFileInputFiles',{nodeId,files:[path.resolve(name)]},sessionId)
       },
+      mouse(type,x,y){return call('Input.dispatchMouseEvent',{type,x,y,button:'left',buttons:type==='mouseReleased'?0:1,clickCount:1},sessionId)},
       async screenshot(){
         return Buffer.from((await call('Page.captureScreenshot',{format:'png'},sessionId)).data,'base64')
       }

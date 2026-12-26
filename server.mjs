@@ -5,6 +5,7 @@ import {announcers} from './announcer.mjs'
 import {transcode} from './movie.mjs'
 import {pack,unpack} from './vpk.mjs'
 import {modelLibrary} from './models.mjs'
+import {modelSource} from './forge.mjs'
 import {iconSize,importVpk,modIcon,modSound,readBody} from './importer.mjs'
 import {cursorLibrary} from './cursors.mjs'
 import {localBackgrounds} from './backgrounds.mjs'
@@ -125,13 +126,13 @@ const gallery=JSON.stringify(Object.fromEntries(list.map(id=>[
   id,'data:image/png;base64,'+fs.readFileSync(png(id),'base64')
 ])))
 
-function compile({$menu:menu={},$voices:voices=[],$rest:rest=[],...items}){
+function compile({$menu:menu={},$voices:voices=[],$rest:rest=[],$models:parts=[],...items},replaceable){
   const ids=Object.keys(items)
   const result=new Map(rest.flatMap(part=>[...unpack(Buffer.from(part,'base64'))]))
   // Крім каталогу гри, дозволено змінювати іконки й звуки, які є в самому імпортованому моді.
   const names=[...result.keys()],own=new Map(names.filter(modIcon).map(f=>[modIcon(f),modIcon(f).slice(4)]))
   const asset=id=>assets.get(id)||own.get(id)
-  if((!ids.length && !voices.length && !rest.length && !menu.photo && !menu.movie && !menu.hideTop && !menu.hideBottom) || ids.some(id=>!asset(id))) throw Error('Перевірте список іконок')
+  if((!ids.length && !voices.length && !rest.length && !parts.length && !menu.photo && !menu.movie && !menu.hideTop && !menu.hideBottom) || ids.some(id=>!asset(id))) throw Error('Перевірте список іконок')
   const exe=path.join(game,'bin/win64/resourcecompiler.exe')
   if(!fs.existsSync(exe)) throw Error('Потрібні Dota 2 Workshop Tools')
   const addon='dotacraft_'+randomBytes(8).toString('hex')
@@ -156,8 +157,16 @@ function compile({$menu:menu={},$voices:voices=[],$rest:rest=[],...items}){
     const {files,sources}=menuSources({menu,src,out,cache,pak,vrf})
     if(voices.length)compileVoices(voices,new Set([...voice?.allowed||[],...names.map(modSound).filter(Boolean)]),src,exe,game,files)
     if(ids.length)sources.push(css)
-    for(const source of sources)execFileSync(exe,['-nop4','-f','-game',path.join(game,'dota'),'-r','-i',source],{cwd:path.dirname(exe),maxBuffer:32000000,timeout:180000,windowsHide:true})
+    const folders=[]
+    for(const part of parts){
+      if(!replaceable?.has(part.file)||files.includes(part.file))throw Error('Цю деталь не можна замінити.')
+      const {vmdl,folder}=modelSource(part,{src,pak,vrf})
+      sources.push(vmdl);folders.push(folder);files.push(part.file)
+    }
+    for(const source of sources)execFileSync(exe,['-nop4','-f','-nominidumps','-game',path.join(game,'dota'),'-r','-i',source],{cwd:path.dirname(exe),maxBuffer:32000000,timeout:180000,windowsHide:true})
     files.push(...ids.map(id=>'panorama/images/'+asset(id)+'_png.vtex_c'))
+    // Разом із деталлю йдуть лише її власні матеріали. Стандартні текстури вже є в грі.
+    for(const folder of folders)files.push(...fs.readdirSync(path.join(out,folder)).filter(f=>/\.(vmat|vtex)_c$/.test(f)).map(f=>folder+'/'+f))
     // Правки важливіші за однойменні файли імпортованого мода.
     for(const file of files)result.set(file,fs.readFileSync(path.join(out,file)))
     return pack([...result].sort(([a],[b])=>a<b?-1:1))
@@ -213,7 +222,7 @@ const server=createServer(async(req,res)=>{
     if(req.url.startsWith('/listen/')&&voice)return voice.preview(req.url.slice(8),res)
     if(req.url.startsWith('/base-voice/')&&voice)return voice.preview(req.url.slice(12),res,true)
     if(req.url==='/recording.mjs')return res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'no-store'}).end(fs.readFileSync('recording.mjs'))
-    if(['/projects.mjs','/i18n.mjs','/viewer.mjs'].includes(req.url))return res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'no-store'}).end(fs.readFileSync(req.url.slice(1)))
+    if(['/projects.mjs','/i18n.mjs','/viewer.mjs','/workshop.mjs'].includes(req.url))return res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'no-store'}).end(fs.readFileSync(req.url.slice(1)))
     if(req.url==='/portraits')return res.end(portraits)
     if(req.url.startsWith('/wall/')||req.url.startsWith('/movie/'))return walls.serve(req.url,res)
     if(req.url.startsWith('/skills/')){
@@ -231,7 +240,9 @@ const server=createServer(async(req,res)=>{
     if(req.url==='/build'&&req.method==='POST'&&req.headers.origin===url&&req.headers['content-type']==='application/json'){
       let body=''
       for await(const chunk of req){ body+=chunk; if(body.length>300000000) throw Error('Завеликий запит') }
-      const bytes=compile(JSON.parse(body))
+      const data=JSON.parse(body)
+      if(data.$models?.length&&!models)throw Error('3D-моделі недоступні')
+      const bytes=compile(data,data.$models?.length?await models.replaceable():null)
       return res.writeHead(200,{'Content-Type':'application/octet-stream'}).end(bytes)
     }
     res.writeHead(404).end()

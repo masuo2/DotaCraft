@@ -1,7 +1,7 @@
 // Проєкти в IndexedDB і їхній файл .dotacraft: стиснений gzip JSON.
 import {lang,t,fromServer} from './i18n.mjs'
 
-const parts=['items','menu','recordings','rest','mod']
+const parts=['items','menu','recordings','rest','mod','models']
 const maxText=400*1024*1024
 const isObject=v=>!!v&&typeof v==='object'&&!Array.isArray(v)
 
@@ -32,7 +32,7 @@ export function contents(files){
 }
 export const countText=rows=>rows.map(([name,n])=>t(name)+' '+n).join(', ')
 
-export async function encodeProject({name,items,menu,recordings,rest,mod}){
+export async function encodeProject({name,items,menu,recordings,rest,mod,models}){
   // Один дубль може бути на багатьох репліках, тому звук записується один раз.
   const clips=[],index=new Map(),lines={}
   for(const [id,blob] of Object.entries(recordings||{})){
@@ -40,7 +40,7 @@ export async function encodeProject({name,items,menu,recordings,rest,mod}){
     lines[id]=index.get(blob)
   }
   const other=rest&&{count:rest.count,packs:await Promise.all(rest.packs.map(toBase64))}
-  const json=JSON.stringify({format:'dotacraft',version:1,name,items:items||{},menu:menu||{},clips,lines,rest:other,
+  const json=JSON.stringify({format:'dotacraft',version:1,name,items:items||{},menu:menu||{},clips,lines,rest:other,models,
     mod:mod&&{files:mod.files,icons:mod.icons,sounds:await Promise.all(Object.entries(mod.sounds).map(async([id,blob])=>[id,await toBase64(blob)]))}})
   return new Response(new Blob([json]).stream().pipeThrough(new CompressionStream('gzip'))).blob()
 }
@@ -138,6 +138,26 @@ export async function decodeProject(file){
       }))
     }
   }
+  let models
+  if(data.models!=null){
+    need(isObject(data.models)&&Object.keys(data.models).length<=500)
+    const mesh=m=>{need(isObject(m));return {position:base64(m.position,5000000),normal:base64(m.normal,5000000),uv:base64(m.uv,3300000),index:base64(m.index,5000000),image:base64(m.image,8000000,pngStart)}}
+    const meshes=v=>{need(Array.isArray(v)&&v.length<=200);return v}
+    models=Object.fromEntries(Object.entries(data.models).map(([file,p])=>{
+      need(!file.includes('..')&&/^models\/[\w/.-]{1,200}\.vmdl_c$/.test(file)&&isObject(p)&&/^\w{1,60}$/.test(p.hero)&&isObject(p.build)&&typeof p.build.bone==='string'&&p.build.bone.length<=200)
+      return [file,{
+        hero:p.hero,name:String(p.name).slice(0,80),hide:!!p.hide,
+        objects:meshes(p.objects).map(o=>{
+          need(isObject(o)&&['box','sphere','cylinder','cone','torus','model'].includes(o.type)&&Array.isArray(o.matrix)&&o.matrix.length===16)
+          const item={type:o.type,color:color(o.color),shine:number(o.shine,0,1),glow:number(o.glow,0,1),matrix:o.matrix.map(v=>number(v,-100000,100000))}
+          if(o.name)item.name=String(o.name).slice(0,60)
+          if(o.type==='model')item.data=meshes(o.data).map(mesh)
+          return item
+        }),
+        build:{file,bone:p.build.bone,hide:!!p.hide,meshes:meshes(p.build.meshes).map(m=>({...mesh(m),shine:number(m.shine,0,1),glow:number(m.glow,0,1)}))}
+      }]
+    }))
+  }
   const m=data.menu,clips=data.clips.map(readClip)
   return {
     name:cleanName(data.name),
@@ -150,7 +170,7 @@ export async function decodeProject(file){
       need(/^sounds\/[\w/.-]{1,200}$/.test(id)&&Number.isInteger(i)&&!!clips[i])
       return [id,clips[i]]
     })),
-    rest,mod
+    rest,mod,models
   }
 }
 
@@ -196,6 +216,7 @@ function tally(key,value){
   if(key==='rest')return {rest:value?.count||0}
   if(key==='mod')return value?{contents:contents(value.files).map(([name,files])=>[name,files.length])}:{}
   const ids=Object.keys(value||{})
+  if(key==='models')return {models:ids.length}
   if(key==='recordings')return {sounds:ids.length}
   const cursors=ids.filter(id=>id.startsWith('cursor_')).length
   return {icons:ids.length-cursors,cursors}
@@ -332,8 +353,8 @@ export async function projectsDialog(projects,{unsaved,mayLeave,busy,checkImage,
       row.className='project';row.classList.toggle('active',active);row.dataset.id=p.id
       name.value=p.name;name.maxLength=60;name.setAttribute('aria-label',t('Назва проєкту'))
       name.onchange=()=>run(async()=>{await projects.rename(p.id,name.value);await show();status(t('Назву збережено.'))})
-      info.textContent=[active?t('Відкрито зараз'):'',p.icons?t('іконки {n}',{n:p.icons}):'',p.sounds?t('звуки {n}',{n:p.sounds}):'',p.cursors?t('курсори {n}',{n:p.cursors}):'',p.menu?t('меню'):'',p.contents?t('у моді: {list}',{list:countText(p.contents)}):p.rest?t('інші файли {n}',{n:p.rest}):'',
-        p.icons||p.sounds||p.cursors||p.menu||p.rest||p.contents?'':t('порожній'),t('змінено {date}',{date:new Date(p.updated).toLocaleString(lang==='en'?'en-GB':lang,{dateStyle:'short',timeStyle:'short'})})].filter(Boolean).join(' · ')
+      info.textContent=[active?t('Відкрито зараз'):'',p.icons?t('іконки {n}',{n:p.icons}):'',p.sounds?t('звуки {n}',{n:p.sounds}):'',p.cursors?t('курсори {n}',{n:p.cursors}):'',p.menu?t('меню'):'',p.models?t('3D-деталі {n}',{n:p.models}):'',p.contents?t('у моді: {list}',{list:countText(p.contents)}):p.rest?t('інші файли {n}',{n:p.rest}):'',
+        p.icons||p.sounds||p.cursors||p.menu||p.rest||p.contents||p.models?'':t('порожній'),t('змінено {date}',{date:new Date(p.updated).toLocaleString(lang==='en'?'en-GB':lang,{dateStyle:'short',timeStyle:'short'})})].filter(Boolean).join(' · ')
       tools.className='tools'
       const button=(text,kind,action)=>{
         const b=document.createElement('button')

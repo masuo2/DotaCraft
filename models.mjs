@@ -61,7 +61,7 @@ export function modelLibrary({game,pak,cache,vrf,heroes}){
   if(!vrf)throw Error('Потрібен Source2Viewer-CLI')
   const index=path.join(cache,'models.json'),folder=path.join(cache,'models')
   let items
-  async function parts(key){
+  async function load(){
     if(!items){
       if(!fs.existsSync(index)){
         await run(vrf,['-i',pak,'-f','scripts/items/items_game.txt','-o',path.join(cache,'items_game.txt')],options)
@@ -69,6 +69,10 @@ export function modelLibrary({game,pak,cache,vrf,heroes}){
       }
       items=JSON.parse(fs.readFileSync(index))
     }
+    return items
+  }
+  async function parts(key){
+    await load()
     const source=fs.readFileSync(path.join(cache,'scripts/npc/heroes/npc_dota_hero_'+key+'.txt'),'utf8')
     const body=source.match(/"Model"\s*"([^"]+\.vmdl)"/)?.[1]
     const wear=(items[key]||[]).filter(i=>!/persona|summon|ability|taunt|courier|ward|voice|loading|action/.test(i.slot)).map(i=>i.model)
@@ -94,6 +98,8 @@ export function modelLibrary({game,pak,cache,vrf,heroes}){
   }
   return {
     parts,
+    // Замінювати дозволено лише стандартні речі героїв.
+    async replaceable(){return new Set(Object.values(await load()).flat().map(i=>i.model.toLowerCase()+'_c').filter(modelPath))},
     hero(key){
       if(!heroes.some(h=>h.key===key))throw Error('Невідомий герой')
       if(!jobs.has(key))jobs.set(key,prepare(key).finally(()=>jobs.delete(key)))
