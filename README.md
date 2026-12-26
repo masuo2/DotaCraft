@@ -1,8 +1,10 @@
 <p align="center"><img src="docs/logo.svg" width="140" alt="Логотип DotaCraft"></p>
 
-<h1 align="center">DotaCraft</h1>
+<h1 align="center">DotaCraft — редактор модів і скінів Dota 2</h1>
 
 <p align="center">Редактор модів Dota 2 для Windows: іконки, портрети, озвучення, звуки, фон меню та 3D-моделі.<br>Змінюєш усе у браузері й отримуєш готовий файл VPK.</p>
+
+<p align="center"><i>Dota 2 mod editor and custom skin maker for Windows. <a href="README.en.md">Read in English</a>.</i></p>
 
 <p align="center"><b><a href="https://github.com/masuo2/DotaCraft/releases/latest">Завантажити</a></b> · <a href="docs/guide.md">Посібник</a> · <a href="README.en.md">English</a></p>
 

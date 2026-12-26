@@ -1,8 +1,8 @@
 <p align="center"><img src="docs/logo.svg" width="140" alt="DotaCraft logo"></p>
 
-<h1 align="center">DotaCraft</h1>
+<h1 align="center">DotaCraft — Dota 2 mod editor and skin maker</h1>
 
-<p align="center">A Dota 2 mod editor for Windows: icons, portraits, voice lines, sounds, menu background and 3D models.<br>Edit everything in your browser and export a VPK.</p>
+<p align="center">A Dota 2 mod editor for Windows: icons, portraits, voice lines, sounds, menu background and 3D models.<br>Make your own Dota 2 skins and mods: edit everything in your browser and export a VPK.</p>
 
 <p align="center"><b><a href="https://github.com/masuo2/DotaCraft/releases/latest">Download</a></b> · <a href="docs/guide.md">Guide (Ukrainian)</a> · <a href="README.md">Українська</a></p>
 
