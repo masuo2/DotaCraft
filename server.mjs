@@ -207,6 +207,8 @@ function openEditor(){
     browser.unref()
   }
 }
+// Сторінка завжди читається з диска, тому сервер іншої версії з нею несумісний.
+const version=createHash('sha256').update(Buffer.concat(fs.readdirSync('.').filter(f=>/\.mjs$|^index\.html$/.test(f)).sort().map(f=>fs.readFileSync(f)))).digest('hex').slice(0,16)
 const server=createServer(async(req,res)=>{
   try{
     if(req.headers.host!==host) return res.writeHead(403).end()
@@ -221,7 +223,7 @@ const server=createServer(async(req,res)=>{
       const video=await transcode(req,cache)
       return res.writeHead(200,{'Content-Type':'video/webm'}).end(video)
     }
-    if(req.url==='/dotacraft/status')return res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'}).end(JSON.stringify({app:'DotaCraft',pid:process.pid}))
+    if(req.url==='/dotacraft/status')return res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'}).end(JSON.stringify({app:'DotaCraft',pid:process.pid,version}))
     if(req.url==='/voices')return res.end(JSON.stringify(voice?.groups||{}))
     if(req.url.startsWith('/listen/')&&voice)return voice.preview(req.url.slice(8),res)
     if(req.url.startsWith('/base-voice/')&&voice)return voice.preview(req.url.slice(12),res,true)
@@ -239,7 +241,7 @@ const server=createServer(async(req,res)=>{
     if(req.url==='/layout')return res.end(JSON.stringify(layout))
     if(req.url==='/editor.mjs') return res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'no-store'}).end(fs.readFileSync('editor.mjs'))
     if(req.url==='/catalog') return res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'}).end(gallery)
-    if(req.url==='/') return res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'}).end(fs.readFileSync('index.html'))
+    if(req.url==='/') return res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'}).end(fs.readFileSync('index.html'))
     if(req.url==='/list') return res.end(JSON.stringify(list))
     if(req.url==='/build'&&req.method==='POST'&&req.headers.origin===url&&req.headers['content-type']==='application/json'){
       let body=''
@@ -253,11 +255,34 @@ const server=createServer(async(req,res)=>{
     res.writeHead(500).end(err.message.slice(0,400))
   }
 })
+// Зупиняє лише процес Node.js, який справді слухає наш порт і назвався DotaCraft.
+function stopOld(pid){
+  if(!Number.isInteger(pid)||pid<=4||pid===process.pid)return false
+  const query=`if((Get-NetTCPConnection -LocalPort ${port} -State Listen).OwningProcess -contains ${pid}){(Get-Process -Id ${pid}).ProcessName}`
+  const name=execFileSync(path.join(process.env.SystemRoot||'C:/Windows','System32/WindowsPowerShell/v1.0/powershell.exe'),['-NoProfile','-Command',query],{windowsHide:true,encoding:'utf8',timeout:20000})
+  if(name.trim().toLowerCase()!=='node')return false
+  process.kill(pid)
+  return true
+}
+let replacing=0
 server.on('error',async err=>{
+  if(err.code==='EADDRINUSE'&&replacing&&replacing<20){
+    replacing++
+    setTimeout(()=>server.listen(port,'127.0.0.1'),250)
+    return
+  }
   if(err.code==='EADDRINUSE'){
     try{
       const response=await fetch(url+'/dotacraft/status',{redirect:'error',signal:AbortSignal.timeout(5000)})
-      if(response.ok&&(await response.json()).app==='DotaCraft'){
+      const running=response.ok?await response.json():{}
+      if(running.app==='DotaCraft'&&running.version!==version){
+        console.log(t('Працює інша версія DotaCraft. Замінюю її.'))
+        if(stopOld(running.pid)){
+          replacing=1
+          server.listen(port,'127.0.0.1')
+          return
+        }
+      }else if(running.app==='DotaCraft'){
         console.log(t('DotaCraft вже працює. Відкриваю редактор.'))
         openEditor()
         return
@@ -267,7 +292,8 @@ server.on('error',async err=>{
   }else console.error(t('Не вдалося запустити DotaCraft:'),err.message)
   process.exitCode=1
 })
-server.listen(port,'127.0.0.1',openEditor)
+server.on('listening',openEditor)
+server.listen(port,'127.0.0.1')
 
 
 

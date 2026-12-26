@@ -356,6 +356,7 @@ const table={
   'Озвучення недоступне':['Voice lines are unavailable','Озвучка недоступна'],
   'Портрети героїв недоступні':['Hero portraits are unavailable','Портреты героев недоступны'],
   'Відкрий у браузері {url}':['Open {url} in your browser','Открой в браузере {url}'],
+  'Працює інша версія DotaCraft. Замінюю її.':['A different version of DotaCraft is running. Replacing it.','Работает другая версия DotaCraft. Заменяю её.'],
   'DotaCraft вже працює. Відкриваю редактор.':['DotaCraft is already running. Opening the editor.','DotaCraft уже работает. Открываю редактор.'],
   'Порт {port} зайнятий. Закрий попереднє вікно сервера DotaCraft і повтори запуск.':['Port {port} is in use. Close the previous DotaCraft server window and try again.','Порт {port} занят. Закрой предыдущее окно сервера DotaCraft и повтори запуск.'],
   'Не вдалося запустити DotaCraft:':['Could not start DotaCraft:','Не удалось запустить DotaCraft:'],

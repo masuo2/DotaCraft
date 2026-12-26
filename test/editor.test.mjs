@@ -85,6 +85,39 @@ describe('редактор',{skip:missing,concurrency:true,timeout:240000},()=>{
     assert.equal((await post({origin})).status,500)
   })
 
+  test('новий запуск замінює сервер іншої версії, а чужу програму не чіпає',async()=>{
+    const start=(port,cmd)=>{
+      const child=spawn(process.execPath,cmd,{cwd:root,env:{...process.env,NO_OPEN:'1',DOTACRAFT_PORT:String(port),DOTACRAFT_LANG:'uk'},windowsHide:true})
+      child.log='';for(const s of [child.stdout,child.stderr])s.on('data',b=>child.log+=b)
+      return child
+    }
+    // Старий сервер не має поля version. Другий удає DotaCraft, але називає чужий PID.
+    const fake=pid=>['-e',"require('http').createServer((q,r)=>r.end(JSON.stringify({app:'DotaCraft',pid:"+pid+"}))).listen(process.env.DOTACRAFT_PORT,'127.0.0.1')"]
+    const kids=[]
+    try{
+      await Promise.all([['process.pid',true],[process.pid,false]].map(async([pid,replaced])=>{
+        const port=await freePort(),status=()=>fetch('http://127.0.0.1:'+port+'/dotacraft/status').then(r=>r.json(),()=>null)
+        const old=start(port,fake(pid));kids.push(old)
+        await until(status,'старий сервер')
+        const next=start(port,['server.mjs']);kids.push(next)
+        if(replaced){
+          await until(async()=>(await status())?.pid===next.pid,'заміна сервера',60000)
+          assert.match(next.log,/інша версія/)
+          assert.ok((await status()).version)
+          const again=start(port,['server.mjs']);kids.push(again)
+          await until(()=>again.exitCode!==null,'повторний запуск',60000)
+          assert.match(again.log,/вже працює/)
+          assert.equal((await status()).pid,next.pid)
+        }else{
+          await until(()=>next.exitCode!==null,'відмова',60000)
+          assert.equal(next.exitCode,1)
+          assert.match(next.log,/зайнятий/)
+          assert.equal(old.exitCode,null)
+        }
+      }))
+    }finally{for(const k of kids)k.kill()}
+  })
+
   test('іконки, портрети та звуки героя потрапляють у VPK',async()=>{
     const p=await page('hero')
     const sound=path.join(dir,'tone.wav')
