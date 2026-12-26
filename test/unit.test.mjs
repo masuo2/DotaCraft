@@ -17,6 +17,7 @@ import {menuSources} from '../menu.mjs'
 import {cursorLibrary} from '../cursors.mjs'
 import {wav} from './helpers.mjs'
 import {parseKv,writeKv,meshDmx,readMesh,vmat} from '../forge.mjs'
+import {limbs,transfer} from '../skin.mjs'
 
 function temp(t){
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'dotacraft-unit-'))
@@ -192,4 +193,19 @@ test('майстерня пише моделі, які можна прочита
   const big=Buffer.from(image);big.writeUInt32BE(4096,16)
   for(const spoil of [{index:Buffer.from(new Uint32Array([0,1,9]).buffer).toString('base64')},{position:f([NaN,0,0,1,0,0,0,1,0])},{uv:f([0])},{image:'AAAA'},{image:big.toString('base64')}])assert.throws(()=>readMesh({...good,...spoil}),/3D-модел/)
   assert.ok(!vmat('x.png',{shine:'"\n"evil" "1',glow:{}}).includes('evil'))
+})
+
+test('кисть біля стегна лишається рукою, а не чіпляється до ноги',()=>{
+  const names=['root','spine','clavicle_L','wrist_L','thigh_L'],limb=limbs(names,[-1,0,1,2,0])
+  assert.deepEqual(limb,['','','clavicle_L','clavicle_L','thigh_L'])
+  // Герой: рука відведена вбік, нога під нею. Нова модель: рука висить уздовж ноги.
+  const cloud={position:[],joints:[],weights:[]},put=(b,x,y)=>{cloud.position.push(x,y,0);cloud.joints.push(b,0,0,0);cloud.weights.push(1,0,0,0)}
+  for(let i=0;i<=10;i++){put(1,0,1+i/10);put(2,.3+i/50,1.8-i/20);put(3,.55+i/50,1);put(4,.2,i/10)}
+  const position=[],index=[],strip=(x,from,to)=>{const s=position.length/3;for(let i=0;i<=20;i++){const y=from+(to-from)*i/20;position.push(x,y,0,x+.05,y,0);if(i)index.push(s+i*2-2,s+i*2-1,s+i*2,s+i*2-1,s+i*2+1,s+i*2)}}
+  strip(0,2,1);strip(.4,1.8,.7);strip(.15,1,0)
+  const {joints,weights}=transfer({cloud,limb,root:0},Float32Array.from(position),index)
+  const on=(v,b)=>[0,1,2,3].reduce((s,k)=>s+(joints[v*4+k]===b?weights[v*4+k]:0),0)
+  for(let v=42;v<84;v++)assert.ok(on(v,4)<.01,'вершина руки '+v+' на нозі')
+  assert.ok(on(83,3)>.9,'кисть не на кисті');assert.ok(on(125,4)>.9,'стопа не на нозі')
+  for(let v=0;v<weights.length/4;v++)assert.ok(Math.abs(weights.slice(v*4,v*4+4).reduce((a,b)=>a+b)-1)<1e-4)
 })

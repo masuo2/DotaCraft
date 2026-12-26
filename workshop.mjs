@@ -1,6 +1,7 @@
 // 3D-майстерня: фігури та власні моделі на деталі героя, переміщення, приховування оригіналу.
 import * as THREE from 'three'
 import {TransformControls} from './vendor/three/controls/TransformControls.js'
+import {limbs,transfer} from './skin.mjs'
 import {t} from './i18n.mjs'
 
 const $=id=>document.getElementById(id)
@@ -53,31 +54,6 @@ function flatten(root){
   })
   if(!out.length)throw Error(t('У файлі немає 3D-моделі.'))
   return out
-}
-
-// Чотири найближчі точки. Дерево поділу простору, бо вершин бувають десятки тисяч.
-function nearest(points){
-  const order=Uint32Array.from({length:points.length/3},(_,i)=>i)
-  const build=(from,to,axis)=>{
-    if(from>=to)return null
-    order.subarray(from,to).sort((a,b)=>points[a*3+axis]-points[b*3+axis])
-    const middle=(from+to)>>1,next=(axis+1)%3
-    return {i:order[middle],axis,low:build(from,middle,next),high:build(middle+1,to,next)}
-  }
-  const root=build(0,order.length,0)
-  return (x,y,z)=>{
-    const q=[x,y,z],best=[]
-    const visit=node=>{
-      if(!node)return
-      const at=node.i*3,d=(points[at]-x)**2+(points[at+1]-y)**2+(points[at+2]-z)**2
-      if(best.length<4||d<best[3][0]){best.push([d,node.i]);best.sort((a,b)=>a[0]-b[0]);best.length=Math.min(4,best.length)}
-      const side=q[node.axis]-points[at+node.axis]
-      visit(side<0?node.low:node.high)
-      if(best.length<4||side*side<best[3][0])visit(side<0?node.high:node.low)
-    }
-    visit(root)
-    return best
-  }
 }
 
 export function createWorkshop({scene,camera,canvas,controls,pause,still,move,load,saved,store,status}){
@@ -260,13 +236,13 @@ export function createWorkshop({scene,camera,canvas,controls,pause,still,move,lo
         const image=paint(m.material.map?.image,color),key=[image,shine,glow].join(),part=placed(o,m),uv=m.geometry.attributes.uv
         // Вбудовані фігури three.js рахують V знизу, а glTF і гра — згори.
         part.uv=Float32Array.from({length:uv.count*2},(_,i)=>i%2?m.material.map?uv.getY(i>>1):1-uv.getY(i>>1):uv.getX(i>>1))
-        if(r.whole)Object.assign(part,follow(r,part.position))
         if(!groups.has(key))groups.set(key,{image,shine,glow,parts:[]})
         groups.get(key).parts.push(part)
         triangles+=part.index.length/3
       }
     }
     if(triangles>100000)throw Error(t('Завелика 3D-модель: понад 100 000 трикутників.'))
+    if(r.whole)follow(r,[...groups.values()].flatMap(g=>g.parts))
     const join=(Type,parts,name)=>{
       const all=new Type(parts.reduce((n,p)=>n+p[name].length,0))
       let at=0
@@ -281,25 +257,22 @@ export function createWorkshop({scene,camera,canvas,controls,pause,still,move,lo
       return mesh
     })
   }
-  // Кістки для нового тіла: кожна вершина бере ваги чотирьох найближчих вершин справжнього героя.
-  function follow(r,position){
-    const n=position.length/3,joints=new Uint16Array(n*4),weights=new Float32Array(n*4)
-    if(!r.bend){
-      for(let i=0;i<n;i++){joints[i*4]=r.root;weights[i*4]=1}
-      return {joints,weights}
+  // Кістки для нового тіла. Усі сітки рахуються разом: рука може складатися з кількох матеріалів.
+  function follow(r,parts){
+    const size=parts.reduce((n,p)=>n+p.position.length,0),position=new Float32Array(size),index=[]
+    let at=0
+    for(const p of parts){position.set(p.position,at);for(const i of p.index)index.push(i+at/3);at+=p.position.length}
+    let all
+    if(r.bend)all=transfer(r,position,index)
+    else{
+      all={joints:new Uint16Array(size/3*4),weights:new Float32Array(size/3*4)}
+      for(let i=0;i<all.joints.length;i+=4){all.joints[i]=r.root;all.weights[i]=1}
     }
-    r.near??=nearest(r.cloud.position)
-    for(let i=0;i<n;i++){
-      const sum=new Map()
-      for(const [d,v] of r.near(position[i*3],position[i*3+1],position[i*3+2]))for(let k=0;k<4;k++){
-        const weight=r.cloud.weights[v*4+k]/(d+1e-5)
-        if(weight)sum.set(r.cloud.joints[v*4+k],(sum.get(r.cloud.joints[v*4+k])||0)+weight)
-      }
-      const best=[...sum].sort((a,b)=>b[1]-a[1]).slice(0,4),total=best.reduce((s,[,x])=>s+x,0)
-      if(!total){joints[i*4]=r.root;weights[i*4]=1}
-      best.forEach(([j,x],k)=>{joints[i*4+k]=j;weights[i*4+k]=x/total})
+    at=0
+    for(const p of parts){
+      const n=p.position.length/3*4
+      p.joints=all.joints.slice(at,at+n);p.weights=all.weights.slice(at,at+n);at+=n
     }
-    return {joints,weights}
   }
   function prepareHero(file,body,items){
     const meshes=[],all=[],box=new THREE.Box3(),names=[],inverses=[],bones=[],cloud={position:[],joints:[],weights:[]}
@@ -325,7 +298,8 @@ export function createWorkshop({scene,camera,canvas,controls,pause,still,move,lo
     }
     const anchor=new THREE.Group()
     body.add(anchor)
-    rigs.set(file,{file,whole:true,bend:true,names,root:Math.max(0,bones.findIndex(b=>!bones.includes(b.parent))),skeleton:new THREE.Skeleton(bones,inverses),cloud,anchor,body,meshes:all,box,hide:false,past:[],future:[],now:{hide:false,bend:true,objects:[]},dirty:false})
+    const parents=bones.map(b=>{let p=b.parent;while(p&&!bones.includes(p))p=p.parent;return bones.indexOf(p)})
+    rigs.set(file,{file,whole:true,bend:true,names,limb:limbs(names,parents),root:Math.max(0,bones.findIndex(b=>!bones.includes(b.parent))),skeleton:new THREE.Skeleton(bones,inverses),cloud,anchor,body,meshes:all,box,hide:false,past:[],future:[],now:{hide:false,bend:true,objects:[]},dirty:false})
   }
   // У русі показується нова сітка на кістках героя, а під час правки — самі фігури.
   let shown=null,moving=false
@@ -334,15 +308,20 @@ export function createWorkshop({scene,camera,canvas,controls,pause,still,move,lo
     if(shown){shown.traverse(o=>{if(o.isMesh)o.geometry.dispose()});shown.removeFromParent();shown=null}
     if(moving&&rig?.whole&&rig.anchor.children.length){
       shown=new THREE.Group()
+      const list=[]
       for(const o of rig.anchor.children){
         o.updateMatrix()
         for(const m of o.children){
-          const part=placed(o,m),{joints,weights}=follow(rig,part.position),g=new THREE.BufferGeometry()
-          for(const [name,data,n] of [['position',part.position,3],['normal',part.normal,3],['skinIndex',joints,4],['skinWeight',weights,4]])g.setAttribute(name,new THREE.BufferAttribute(data,n))
-          g.setAttribute('uv',m.geometry.attributes.uv);g.setIndex(new THREE.BufferAttribute(part.index,1))
-          const mesh=new THREE.SkinnedMesh(g,m.material)
-          mesh.frustumCulled=false;mesh.bind(rig.skeleton,new THREE.Matrix4());shown.add(mesh)
+          list.push([placed(o,m),m])
         }
+      }
+      follow(rig,list.map(([part])=>part))
+      for(const [part,m] of list){
+        const {joints,weights}=part,g=new THREE.BufferGeometry()
+        for(const [name,data,n] of [['position',part.position,3],['normal',part.normal,3],['skinIndex',joints,4],['skinWeight',weights,4]])g.setAttribute(name,new THREE.BufferAttribute(data,n))
+        g.setAttribute('uv',m.geometry.attributes.uv);g.setIndex(new THREE.BufferAttribute(part.index,1))
+        const mesh=new THREE.SkinnedMesh(g,m.material)
+        mesh.frustumCulled=false;mesh.bind(rig.skeleton,new THREE.Matrix4());shown.add(mesh)
       }
       rig.body.add(shown)
     }
