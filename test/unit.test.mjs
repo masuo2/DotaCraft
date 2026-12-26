@@ -7,6 +7,8 @@ import path from 'node:path'
 import {catalog,shopSections} from '../catalog.mjs'
 import {checkVideo} from '../movie.mjs'
 import {compileVoices} from '../voices.mjs'
+import {pack,unpack} from '../vpk.mjs'
+import {readVpk} from './helpers.mjs'
 import {announcerRows,announcers} from '../announcer.mjs'
 import {menuSources} from '../menu.mjs'
 import {cursorLibrary} from '../cursors.mjs'
@@ -114,4 +116,23 @@ test('коментатор і серії вбивств: набори, поді�
   assert.equal(voice.allowed.size,7)
   const [row]=announcerRows(['x/kill_double_01','x/kill_double_02'],'kills',new Set(['x/kill_double_02']))
   assert.deepEqual([row.lines[0],row.ruCount],['x/kill_double_02',1])
+})
+
+test('VPK: читання, запис і відмова від пошкоджених файлів',()=>{
+  const files=[['a/b/one.txt',Buffer.from('1')],['root.txt',Buffer.from('22')],['a/noext',Buffer.alloc(0)]]
+  const vpk=pack(files),read=[...unpack(vpk)]
+  assert.deepEqual(new Map(read),new Map(files))
+  assert.equal(readVpk(pack(files.slice(0,1))).size,1)
+  // Версія 1 має коротший заголовок.
+  const old=Buffer.concat([vpk.subarray(0,12),vpk.subarray(28)]);old.writeUInt32LE(1,4)
+  assert.deepEqual(new Map(unpack(old)),new Map(files))
+  // Частина даних може лежати просто в списку файлів.
+  const tree=Buffer.concat([Buffer.from('txt\0a\0p\0'),Buffer.alloc(18),Buffer.from('hey'),Buffer.from('\0\0\0')])
+  tree.writeUInt16LE(3,12);tree.writeUInt16LE(0x7fff,14)
+  const head=Buffer.alloc(12);head.writeUInt32LE(0x55aa1234);head.writeUInt32LE(1,4);head.writeUInt32LE(tree.length,8)
+  assert.equal(unpack(Buffer.concat([head,tree])).get('a/p.txt').toString(),'hey')
+  assert.throws(()=>unpack(Buffer.from('PK')),/пошкоджений/)
+  for(let n=0;n<vpk.length-48;n++)assert.throws(()=>unpack(vpk.subarray(0,n)),/пошкоджений/,String(n))
+  const split=Buffer.from(vpk);split.writeUInt16LE(0,split.indexOf(Buffer.from([0xff,0x7f])))
+  assert.throws(()=>unpack(split),/кількох файлів/)
 })

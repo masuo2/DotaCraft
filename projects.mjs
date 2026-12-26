@@ -1,7 +1,7 @@
 // Проєкти в IndexedDB і їхній файл .dotacraft: стиснений gzip JSON.
-import {lang,t} from './i18n.mjs'
+import {lang,t,fromServer} from './i18n.mjs'
 
-const parts=['items','menu','recordings']
+const parts=['items','menu','recordings','rest']
 const maxText=400*1024*1024
 const isObject=v=>!!v&&typeof v==='object'&&!Array.isArray(v)
 
@@ -12,17 +12,19 @@ async function toBase64(blob){
   for(let i=0;i<bytes.length;i+=0x8000)text+=String.fromCharCode(...bytes.subarray(i,i+0x8000))
   return btoa(text)
 }
-export async function encodeProject({name,items,menu,recordings}){
+export async function encodeProject({name,items,menu,recordings,rest}){
   // Один дубль може бути на багатьох репліках, тому звук записується один раз.
   const clips=[],index=new Map(),lines={}
   for(const [id,blob] of Object.entries(recordings||{})){
     if(!index.has(blob)){index.set(blob,clips.length);clips.push(await toBase64(blob))}
     lines[id]=index.get(blob)
   }
-  const json=JSON.stringify({format:'dotacraft',version:1,name,items:items||{},menu:menu||{},clips,lines})
+  const other=rest&&{count:rest.count,packs:await Promise.all(rest.packs.map(toBase64))}
+  const json=JSON.stringify({format:'dotacraft',version:1,name,items:items||{},menu:menu||{},clips,lines,rest:other})
   return new Response(new Blob([json]).stream().pipeThrough(new CompressionStream('gzip'))).blob()
 }
 
+const fromBase64=(text,type='')=>new Blob([Uint8Array.from(atob(text),c=>c.charCodeAt(0))],{type})
 const broken=()=>Error(t('Файл проєкту пошкоджений або має невідомий формат.'))
 const need=ok=>{if(!ok)throw broken()}
 const number=(v,min,max)=>{need(typeof v==='number'&&v>=min&&v<=max);return v}
@@ -92,6 +94,13 @@ export async function decodeProject(file){
   need(isObject(data)&&data.format==='dotacraft')
   if(data.version!==1)throw Error(t('Цей файл створено в новішій версії DotaCraft.'))
   need(isObject(data.items)&&isObject(data.menu)&&Array.isArray(data.clips)&&isObject(data.lines))
+  let rest
+  if(data.rest!=null){
+    const {count,packs}=data.rest
+    need(Number.isInteger(count)&&count>0&&Array.isArray(packs)&&packs.length>0&&packs.length<=20000)
+    // NBKqV — початок файла VPK.
+    rest={count,packs:packs.map(p=>fromBase64(base64(p,170000000,'NBKqV')))}
+  }
   const m=data.menu,clips=data.clips.map(readClip)
   return {
     name:cleanName(data.name),
@@ -103,8 +112,29 @@ export async function decodeProject(file){
     recordings:Object.fromEntries(Object.entries(data.lines).map(([id,i])=>{
       need(/^sounds\/[\w/.-]{1,200}$/.test(id)&&Number.isInteger(i)&&!!clips[i])
       return [id,clips[i]]
-    }))
+    })),
+    rest
   }
+}
+
+// Готовий мод: сервер розбирає VPK, а браузер приводить картинки й звуки до свого формату.
+async function readVpk(file,{readIcon,readSound}){
+  if(file.size>120*1024*1024)throw Error(t('Файл VPK більший за 120 МіБ.'))
+  const response=await fetch('/import-vpk',{method:'POST',body:file})
+  if(!response.ok)throw Error(fromServer(await response.text()))
+  const found=await response.json(),items={},recordings={},packs=[]
+  let count=found.restCount
+  if(found.rest)packs.push(fromBase64(found.rest))
+  for(const [id,icon] of Object.entries(found.icons))
+    items[id]=[168,0,100,{},'color',{base:await readIcon(fromBase64(icon.png,'image/png'),icon.width,icon.height)}]
+  for(const {ids,audio,original} of found.sounds){
+    try{
+      const clip=await readSound(fromBase64(audio))
+      for(const id of ids)recordings[id]=clip
+    }catch{packs.push(fromBase64(original));count+=ids.length}
+  }
+  const menu={...found.menu,wallName:found.menu.photo||found.menu.movie?file.name.slice(0,300):''}
+  return {name:cleanName(file.name.replace(/(_dir)?\.vpk$/i,'')),items,menu,recordings,rest:count?{count,packs}:undefined}
 }
 
 export const cleanName=v=>String(v??'').replace(/\s+/g,' ').trim().slice(0,60)||t('Без назви')
@@ -118,6 +148,7 @@ export const fileName=name=>name.replace(/[\\/:*?"<>|\x00-\x1f]/g,'_').replace(/
 
 function tally(key,value){
   if(key==='menu')return {menu:!!(value?.movie||value?.photo||value?.hideTop||value?.hideBottom)}
+  if(key==='rest')return {rest:value?.count||0}
   const ids=Object.keys(value||{})
   if(key==='recordings')return {sounds:ids.length}
   const cursors=ids.filter(id=>id.startsWith('cursor_')).length
@@ -222,16 +253,21 @@ export async function openProjects(){
 }
 
 // ---- Вікно «Мої проєкти» ----
-export async function projectsDialog(projects,{unsaved,mayLeave,busy,checkImage}){
+export async function projectsDialog(projects,{unsaved,mayLeave,busy,checkImage,readIcon,readSound}){
   const $=id=>document.getElementById(id)
   const status=text=>$('projectsStatus').textContent=text
-  let working=false
-  async function run(action){
-    if(working)return
-    working=true;$('projectsDialog').classList.add('working')
+  let working=null
+  // Повторні натискання під час роботи ігноруються, а вибраний файл чекає своєї черги.
+  async function run(action,wait=false){
+    while(working){
+      if(!wait)return
+      await working
+    }
+    let done
+    working=new Promise(resolve=>done=resolve);$('projectsDialog').classList.add('working')
     try{await action()}
     catch(e){status(e.name==='QuotaExceededError'?t('Не вистачає місця у браузері.'):e.message)}
-    finally{working=false;$('projectsDialog').classList.remove('working')}
+    finally{working=null;$('projectsDialog').classList.remove('working');done()}
   }
   function canLeave(){
     if(busy()){status(t('Дочекайся завершення збірки VPK.'));return false}
@@ -250,8 +286,8 @@ export async function projectsDialog(projects,{unsaved,mayLeave,busy,checkImage}
       row.className='project';row.classList.toggle('active',active);row.dataset.id=p.id
       name.value=p.name;name.maxLength=60;name.setAttribute('aria-label',t('Назва проєкту'))
       name.onchange=()=>run(async()=>{await projects.rename(p.id,name.value);await show();status(t('Назву збережено.'))})
-      info.textContent=[active?t('Відкрито зараз'):'',p.icons?t('іконки {n}',{n:p.icons}):'',p.sounds?t('звуки {n}',{n:p.sounds}):'',p.cursors?t('курсори {n}',{n:p.cursors}):'',p.menu?t('меню'):'',
-        p.icons||p.sounds||p.cursors||p.menu?'':t('порожній'),t('змінено {date}',{date:new Date(p.updated).toLocaleString(lang==='en'?'en-GB':lang,{dateStyle:'short',timeStyle:'short'})})].filter(Boolean).join(' · ')
+      info.textContent=[active?t('Відкрито зараз'):'',p.icons?t('іконки {n}',{n:p.icons}):'',p.sounds?t('звуки {n}',{n:p.sounds}):'',p.cursors?t('курсори {n}',{n:p.cursors}):'',p.menu?t('меню'):'',p.rest?t('інші файли {n}',{n:p.rest}):'',
+        p.icons||p.sounds||p.cursors||p.menu||p.rest?'':t('порожній'),t('змінено {date}',{date:new Date(p.updated).toLocaleString(lang==='en'?'en-GB':lang,{dateStyle:'short',timeStyle:'short'})})].filter(Boolean).join(' · ')
       tools.className='tools'
       const button=(text,kind,action)=>{
         const b=document.createElement('button')
@@ -290,13 +326,15 @@ export async function projectsDialog(projects,{unsaved,mayLeave,busy,checkImage}
     const file=e.target.files[0];e.target.value=''
     if(file)run(async()=>{
       status(t('Перевіряю файл…'))
-      const data=await decodeProject(file)
+      const isVpk=new DataView(await file.slice(0,4).arrayBuffer())
+      const vpk=isVpk.byteLength===4&&isVpk.getUint32(0,true)===0x55aa1234
+      const data=vpk?await readVpk(file,{readIcon,readSound}):await decodeProject(file)
       const images=Object.values(data.items).map(v=>v[5]?.base).filter(Boolean)
       if(data.menu.photo)images.push(png+data.menu.photo)
       try{for(const src of images)await checkImage(src)}catch{throw broken()}
       const made=await projects.add(data.name,data)
-      await show();status(t('Імпортовано «{name}». Натисни «Відкрити», щоб перейти до нього.',{name:made.name}))
-    })
+      await show();status(t('Імпортовано «{name}». Натисни «Відкрити», щоб перейти до нього.',{name:made.name})+(data.rest?' '+t('Файлів, які DotaCraft не редагує: {n}. Вони ввійдуть у зібраний VPK без змін.',{n:data.rest.count}):''))
+    },true)
   }
   await show()
 }

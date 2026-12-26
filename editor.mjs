@@ -1,5 +1,5 @@
 import {lang,t,fromServer,translatePage,setLanguage} from './i18n.mjs'
-import {voiceEditor} from './recording.mjs'
+import {voiceEditor,pcm,base64} from './recording.mjs'
 import {openProjects,projectsDialog} from './projects.mjs'
 
 const $=id=>document.getElementById(id)
@@ -127,6 +127,9 @@ const parked={}
 for(const key in saved)if(!items.includes(key)&&!owners.has(key)&&!isCursor(key)){parked[key]=saved[key];delete saved[key]}
 await Promise.all(Object.values(saved).map(v=>v[5]?.base?decode(v[5].base):null))
 let menu=await storage('menu')||{}
+// Файли імпортованого VPK, які редактор не змінює, а лише додає до збірки.
+const rest=await storage('rest')
+const canBuild=()=>!!(voice.count()||menuActive()||iconCount()||rest)
 const voice=await voiceEditor(storage,()=>{projectStatus();packOptions()})
 let faceMode=false
 const menuActive=()=>!!(menu.movie||menu.photo||menu.hideTop||menu.hideBottom)
@@ -656,7 +659,7 @@ function grid(){
   $('count').textContent=matches.length
   $('filter').textContent=t('У моді · {n}',{n:ids.filter(id=>saved[id]).length})
   $('filter').classList.toggle('active',only)
-  $('build').disabled=busy||(!voice.count()&&!menuActive()&&!iconCount())
+  $('build').disabled=busy||!canBuild()
   $('home').classList.toggle('active',menuActive())
   $('grid').replaceChildren(...matches.map(id=>{
     const b=document.createElement('button'),img=new Image()
@@ -720,6 +723,7 @@ $('build').onclick=async()=>{
   try{
     const body=menuActive()?{$menu:menu}:{}
     if(voice.count())body.$voices=await voice.export()
+    if(rest)body.$rest=await Promise.all(rest.packs.map(base64))
     for(const [id,settings] of Object.entries(saved)){
       if(isCursor(id))continue
       if(!gallery[id]&&owners.has(id))await loadSpells(owners.get(id))
@@ -734,16 +738,16 @@ $('build').onclick=async()=>{
     a.href=URL.createObjectURL(await res.blob())
     a.download='DotaCraft.vpk';a.click()
     setTimeout(()=>URL.revokeObjectURL(a.href),60000)
-    projectStatus([t('DotaCraft.vpk готовий'),t('іконки {n}',{n:Object.keys(body).filter(k=>!k.startsWith('$')).length}),body.$voices&&t('звуки {n}',{n:body.$voices.reduce((n,v)=>n+v.ids.length,0)}),body.$menu&&t('меню')].filter(Boolean).join(' · '))
+    projectStatus([t('DotaCraft.vpk готовий'),t('іконки {n}',{n:Object.keys(body).filter(k=>!k.startsWith('$')).length}),body.$voices&&t('звуки {n}',{n:body.$voices.reduce((n,v)=>n+v.ids.length,0)}),body.$menu&&t('меню'),rest&&t('інші файли {n}',{n:rest.count})].filter(Boolean).join(' · '))
   }catch(e){projectStatus(t('Помилка збірки — {message}',{message:e.message}))}
-  finally{busy=false;$('build').disabled=!voice.count()&&!menuActive()&&!iconCount()}
+  finally{busy=false;$('build').disabled=!canBuild()}
 }
 function projectStatus(message){
   const count=iconCount()
   const skills=Object.keys(saved).filter(id=>owners.has(id)).length
-  $('startStatus').textContent=message||t('У моді · предмети {items} · іконки героїв {skills} · звуки {sounds} · курсори в ZIP {cursors}',{items:count-skills,skills,sounds:voice.count(),cursors:cursorIds.filter(k=>saved[k]).length})+(menuActive()?' · '+t('меню'):'')
+  $('startStatus').textContent=message||t('У моді · предмети {items} · іконки героїв {skills} · звуки {sounds} · курсори в ZIP {cursors}',{items:count-skills,skills,sounds:voice.count(),cursors:cursorIds.filter(k=>saved[k]).length})+(menuActive()?' · '+t('меню'):'')+(rest?' · '+t('інші файли {n}',{n:rest.count}):'')
   if(message){$('characterStatus').textContent=message;$('status').textContent=message;if(!$('voiceStudio').hidden)voice.status(message)}
-  $('build').disabled=busy||(!count&&!menuActive()&&!voice.count())
+  $('build').disabled=busy||!canBuild()
   $('landscape').classList.toggle('photo',!!menu.photo)
   $('landscape').style.backgroundImage=menu.photo?'url(data:image/png;base64,'+menu.photo+')':''
 }
@@ -966,6 +970,7 @@ $('language').disabled=false
 await projectsDialog(projects,{
   unsaved,mayLeave,
   busy:()=>busy,
+  readIcon:(file,w,h)=>fitImage(file,w,h,false),readSound:pcm,
   checkImage:async src=>{const img=new Image();img.src=src;await img.decode()}
 })
 $('projects').disabled=false

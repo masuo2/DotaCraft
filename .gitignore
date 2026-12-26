@@ -1,3 +1,4 @@
 .cache/
 *.vpk
 .env
+exceptions.txt

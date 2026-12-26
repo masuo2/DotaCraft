@@ -3,6 +3,8 @@ import {menuSources} from './menu.mjs'
 import {characters} from './character.mjs'
 import {announcers} from './announcer.mjs'
 import {transcode} from './movie.mjs'
+import {pack,unpack} from './vpk.mjs'
+import {importVpk,readBody} from './importer.mjs'
 import {cursorLibrary} from './cursors.mjs'
 import {localBackgrounds} from './backgrounds.mjs'
 import {voiceLibrary,compileVoices} from './voices.mjs'
@@ -11,7 +13,6 @@ import fs from 'node:fs'
 import path from 'node:path'
 import {execFileSync,spawn} from 'node:child_process'
 import {createServer} from 'node:http'
-import {crc32} from 'node:zlib'
 import {randomBytes,createHash} from 'node:crypto'
 import {fileURLToPath} from 'node:url'
 
@@ -119,54 +120,9 @@ const gallery=JSON.stringify(Object.fromEntries(list.map(id=>[
   id,'data:image/png;base64,'+fs.readFileSync(png(id),'base64')
 ])))
 
-// VPK v2 with inline file data. Group by extension, then directory.
-function pack(files){
-  const tree=[],contents=[],groups=new Map()
-  const put=str=>tree.push(Buffer.from(str+'\0'))
-  for(const [file,data] of files){
-    const {dir,name,ext}=path.posix.parse(file)
-    if(!groups.has(ext))groups.set(ext,new Map())
-    const folders=groups.get(ext)
-    if(!folders.has(dir))folders.set(dir,[])
-    folders.get(dir).push([name,data])
-  }
-  let offset=0
-  for(const [ext,folders] of groups){
-    put(ext.slice(1))
-    for(const [dir,entries] of folders){
-      put(dir)
-      for(const [name,data] of entries){
-        put(name)
-        const entry=Buffer.alloc(18)
-        entry.writeUInt32LE(crc32(data))
-        entry.writeUInt16LE(0x7fff,6)
-        entry.writeUInt32LE(offset,8)
-        entry.writeUInt32LE(data.length,12)
-        entry.writeUInt16LE(0xffff,16)
-        tree.push(entry)
-        contents.push(data)
-        offset+=data.length
-      }
-      put('')
-    }
-    put('')
-  }
-  put('')
-  const index=Buffer.concat(tree)
-  const header=Buffer.alloc(28)
-  header.writeUInt32LE(0x55aa1234)
-  header.writeUInt32LE(2,4)
-  header.writeUInt32LE(index.length,8)
-  header.writeUInt32LE(offset,12)
-  header.writeUInt32LE(48,20)
-  const md5=data=>createHash('md5').update(data).digest()
-  const body=Buffer.concat([header,index,...contents,md5(index),md5(Buffer.alloc(0))])
-  return Buffer.concat([body,md5(body)])
-}
-
-function compile({$menu:menu={},$voices:voices=[],...items}){
+function compile({$menu:menu={},$voices:voices=[],$rest:rest=[],...items}){
   const ids=Object.keys(items)
-  if((!ids.length && !voices.length && !menu.photo && !menu.movie && !menu.hideTop && !menu.hideBottom) || ids.some(id=>!assets.has(id))) throw Error('Перевірте список іконок')
+  if((!ids.length && !voices.length && !rest.length && !menu.photo && !menu.movie && !menu.hideTop && !menu.hideBottom) || ids.some(id=>!assets.has(id))) throw Error('Перевірте список іконок')
   const exe=path.join(game,'bin/win64/resourcecompiler.exe')
   if(!fs.existsSync(exe)) throw Error('Потрібні Dota 2 Workshop Tools')
   const addon='dotacraft_'+randomBytes(8).toString('hex')
@@ -193,7 +149,10 @@ function compile({$menu:menu={},$voices:voices=[],...items}){
     if(ids.length)sources.push(css)
     for(const source of sources)execFileSync(exe,['-nop4','-f','-game',path.join(game,'dota'),'-r','-i',source],{cwd:path.dirname(exe),maxBuffer:32000000,timeout:180000,windowsHide:true})
     files.push(...ids.map(id=>'panorama/images/'+assets.get(id)+'_png.vtex_c'))
-    return pack(files.sort().map(file=>[file,fs.readFileSync(path.join(out,file))]))
+    // Правки важливіші за однойменні файли імпортованого мода.
+    const result=new Map(rest.flatMap(part=>[...unpack(Buffer.from(part,'base64'))]))
+    for(const file of files)result.set(file,fs.readFileSync(path.join(out,file)))
+    return pack([...result].sort(([a],[b])=>a<b?-1:1))
   } finally {
     for(const folder of [src,out]) fs.rmSync(folder,{recursive:true,force:true,maxRetries:3})
   }
@@ -223,6 +182,10 @@ const server=createServer(async(req,res)=>{
       const video=await transcode(req,cache)
       return res.writeHead(200,{'Content-Type':'video/webm'}).end(video)
     }
+    if(req.url==='/import-vpk'&&req.method==='POST'&&req.headers.origin===url){
+      const found=await importVpk(await readBody(req),{assets,png,voice,vrf,cache})
+      return res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'}).end(JSON.stringify(found))
+    }
     if(req.url==='/dotacraft/status')return res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'}).end(JSON.stringify({app:'DotaCraft',pid:process.pid,version}))
     if(req.url==='/voices')return res.end(JSON.stringify(voice?.groups||{}))
     if(req.url.startsWith('/listen/')&&voice)return voice.preview(req.url.slice(8),res)
@@ -245,7 +208,7 @@ const server=createServer(async(req,res)=>{
     if(req.url==='/list') return res.end(JSON.stringify(list))
     if(req.url==='/build'&&req.method==='POST'&&req.headers.origin===url&&req.headers['content-type']==='application/json'){
       let body=''
-      for await(const chunk of req){ body+=chunk; if(body.length>160000000) throw Error('Завеликий запит') }
+      for await(const chunk of req){ body+=chunk; if(body.length>300000000) throw Error('Завеликий запит') }
       const bytes=compile(JSON.parse(body))
       return res.writeHead(200,{'Content-Type':'application/octet-stream'}).end(bytes)
     }

@@ -8,6 +8,7 @@ import os from 'node:os'
 import path from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {decodeProject} from '../projects.mjs'
+import {pack} from '../vpk.mjs'
 import {freePort,launchChrome,readVpk,until,wav} from './helpers.mjs'
 
 const root=fileURLToPath(new URL('..',import.meta.url))
@@ -211,6 +212,59 @@ describe('редактор',{skip:missing,concurrency:true,timeout:240000},()=>{
     assert.deepEqual(p.errors,[])
   })
 
+  test('готовий VPK імпортується, редагується і збирається без втрат',async()=>{
+    const p=await page('vpk')
+    const sound=path.join(dir,'vpk.wav'),mod=path.join(dir,'Чужий мод_dir.vpk')
+    fs.writeFileSync(sound,wav())
+    await p.click('openItems');await p.click('rapier-tile')
+    await p.run("document.querySelector('#hue').value=300;document.querySelector('#hue').dispatchEvent(new Event('input'))")
+    await p.click('save');await p.see("document.querySelector('#save').textContent==='Оновити в моді'")
+    const picture=()=>p.run("(c=>Array.from(c.getContext('2d').getImageData(0,0,c.width,c.height).data))(document.querySelector('#preview'))")
+    const before=await picture()
+    await p.click('back');await p.click('openKills')
+    await p.file('voiceFile',sound);await p.see("!document.querySelector('#saveVoice').disabled");await p.click('saveVoice')
+    await p.see("/звуки 1 /.test(document.querySelector('#startStatus').textContent)")
+    await p.click('back');await p.click('home')
+    await p.file('wallFile',path.join(root,'docs/start.png'))
+    await p.see("/Фото готове/.test(document.querySelector('#wallStatus').textContent)")
+    await p.click('showTop');await p.click('saveMenu')
+    await p.see("/Меню додано/.test(document.querySelector('#startStatus').textContent)")
+    const own=await p.build()
+    // Файл, якого редактор не знає, і зіпсована іконка мають зберегтися побайтово.
+    const model=Buffer.from('чужа модель'),damaged=Buffer.from('не текстура')
+    fs.writeFileSync(mod,pack([...own,['models/heroes/axe/axe.vmdl_c',model],['panorama/images/items/blink_png.vtex_c',damaged]]))
+
+    await p.click('projects');await p.file('projectFile',mod)
+    await p.see("/Імпортовано/.test(document.querySelector('#projectsStatus').textContent)",60000)
+    assert.match(await p.run("document.querySelector('#projectsStatus').textContent"),/«Чужий мод».*не редагує: 2/)
+    // Експорт у .dotacraft теж містить решту файлів мода.
+    await p.idle();await p.run("[...document.querySelectorAll('.project')].at(-1).querySelector('[data-action=export]').click()")
+    const exported=await decodeProject(new Blob([await p.download()]))
+    assert.deepEqual([Object.keys(exported.items),exported.rest.count,Object.keys(exported.recordings).length,exported.menu.hideTop,exported.menu.hideBottom,!!exported.menu.photo],[['rapier'],2,1,true,false,true])
+    await p.idle();await p.run("window.beforeMove=true;[...document.querySelectorAll('.project')].at(-1).querySelector('[data-action=open]').click()")
+    await p.see("!window.beforeMove&&/предмети 1 .*звуки 1 .*меню · інші файли 2/.test(document.querySelector('#startStatus')?.textContent)")
+    await p.click('openItems');await p.click('rapier-tile')
+    const after=await picture()
+    assert.equal(after.length,before.length)
+    assert.ok(after.reduce((n,v,i)=>n+Math.abs(v-before[i]),0)/after.length<6,'іконка змінилася')
+    await p.click('back')
+    const again=await p.build()
+    assert.deepEqual([...again.keys()].sort(),[...own.keys(),'models/heroes/axe/axe.vmdl_c','panorama/images/items/blink_png.vtex_c'].sort())
+    assert.ok(again.get('models/heroes/axe/axe.vmdl_c').equals(model)&&again.get('panorama/images/items/blink_png.vtex_c').equals(damaged))
+    // Власна правка важливіша за файл імпортованого мода.
+    await p.click('openItems');await p.click('blink-tile');await p.click('save')
+    await p.see("document.querySelector('#save').textContent==='Оновити в моді'")
+    await p.click('back')
+    assert.ok(!(await p.build()).get('panorama/images/items/blink_png.vtex_c').equals(damaged))
+
+    fs.writeFileSync(mod,pack([...own]).subarray(0,5000))
+    await p.click('projects');await p.file('projectFile',mod)
+    await p.see("/пошкоджений/.test(document.querySelector('#projectsStatus').textContent)")
+    assert.equal(await p.run("document.querySelectorAll('.project').length"),2)
+    assert.deepEqual(p.errors.filter(e=>!/500/.test(e)),[])
+    assert.equal((await fetch(origin+'/import-vpk',{method:'POST',headers:{origin:'https://example.com'},body:'x'})).status,404)
+  })
+
   test('курсори зберігаються в окремий ZIP',async()=>{
     const p=await page('cursor')
     await p.click('openCursors')
@@ -229,7 +283,7 @@ describe('редактор',{skip:missing,concurrency:true,timeout:240000},()=>{
     const p=await page('projects')
     const status=text=>p.see("document.querySelector('#startStatus').textContent.includes("+JSON.stringify(text)+")")
     const saved=()=>p.see("document.querySelector('#save').textContent==='Оновити в моді'")
-    const press=(name,action)=>p.run(`[...document.querySelectorAll('.project')].find(r=>r.querySelector('input').value===${JSON.stringify(name)}).querySelector('[data-action=${action}]').click()`)
+    const press=async(name,action)=>{await p.idle();return p.run(`[...document.querySelectorAll('.project')].find(r=>r.querySelector('input').value===${JSON.stringify(name)}).querySelector('[data-action=${action}]').click()`)}
     const rows=n=>p.see("document.querySelectorAll('.project').length==="+n)
     const moved=async action=>{await p.run('window.beforeMove=true');await action();await p.see("!window.beforeMove&&document.querySelector('#projects')?.disabled===false");await p.run('window.confirm=()=>true')}
     // Дані з версії без проєктів, зокрема найстаріші з localStorage.

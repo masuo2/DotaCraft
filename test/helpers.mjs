@@ -97,8 +97,10 @@ export async function launchChrome(exe,profile){
       throw e
     }),expression,timeout)
     const ready=()=>see("document.readyState==='complete'&&!!document.querySelector('#skillCover img')&&document.querySelector('#startStatus').textContent!==''")
+    // Поки вікно проєктів працює, воно ігнорує натискання.
+    const idle=()=>see("!document.querySelector('#projectsDialog.working')")
     return {
-      run,see,errors:errors.get(sessionId),
+      run,see,idle,errors:errors.get(sessionId),
       async go(){await call('Page.navigate',{url},sessionId);await ready()},
       async reload(){
         await run('window.beforeReload=true')
@@ -107,9 +109,11 @@ export async function launchChrome(exe,profile){
       },
       async click(id){
         await see(`(e=>!!e&&!e.disabled)(document.getElementById(${JSON.stringify(id)}))`)
+        await idle()
         await run(`document.getElementById(${JSON.stringify(id)}).click()`)
       },
       async file(id,name){
+        await idle()
         const {root}=await call('DOM.getDocument',{},sessionId)
         const {nodeId}=await call('DOM.querySelector',{nodeId:root.nodeId,selector:'#'+id},sessionId)
         await call('DOM.setFileInputFiles',{nodeId,files:[path.resolve(name)]},sessionId)

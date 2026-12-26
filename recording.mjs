@@ -3,7 +3,7 @@ import {t} from './i18n.mjs'
 const $=id=>document.getElementById(id)
 const rate=44100,limit=15
 
-async function pcm(blob){
+export async function pcm(blob){
   if(!blob.size||blob.size>32*1024*1024)throw Error(t('Вибери непорожній аудіофайл до 32 МБ.'))
   const ctx=new OfflineAudioContext(1,1,rate)
   const audio=await ctx.decodeAudioData(await blob.arrayBuffer())
@@ -28,7 +28,7 @@ async function pcm(blob){
   if(peak<.0001)throw Error(t('Звуку не чути. Перевір мікрофон або файл.'))
   return new Blob([buf],{type:'audio/wav'})
 }
-function base64(blob){
+export function base64(blob){
   return new Promise((resolve,reject)=>{
     const reader=new FileReader()
     reader.onload=()=>resolve(reader.result.split(',')[1])
