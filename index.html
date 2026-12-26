@@ -40,6 +40,11 @@ article.drawing h1{font-size:22px;margin-bottom:10px}
 #hint:empty{display:none}#hint{display:block;margin:6px 0}
 header{flex-wrap:wrap;gap:8px}header .tools{margin:0}
 dialog{color:inherit;width:min(960px,95vw);padding:24px;border-radius:16px;border:1px solid #3d4c60;background:#101820;max-height:94vh}
+#projects{max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#projectsDialog{width:min(720px,95vw)}#projectsDialog.working{cursor:progress}#projectsDialog.working button{pointer-events:none;opacity:.6}
+.project{border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:10px 0}.project.active{border-color:var(--mint);color:inherit}
+.project>input{width:100%;font-weight:600;font-size:17px;padding:6px 8px;margin-left:-8px;background:none;border-color:transparent}.project>input:hover,.project>input:focus{border-color:var(--line);background:#191f29}
+.project .tools{margin:8px 0 0}#projectsStatus{min-height:1.4em;color:var(--mint);overflow-wrap:anywhere}
 dialog::backdrop{background:#03080ccc;backdrop-filter:blur(5px)}
 #shopGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(52px,1fr));gap:4px;margin-top:14px}
 #shopGrid canvas{display:block;width:100%;box-shadow:0 0 0 1px #06090e}
@@ -155,7 +160,7 @@ select{background:#1c2734;color:inherit;padding:7px;border-radius:6px;max-width:
 .faces .tile span{min-height:48px}
 @media(max-width:760px){#sections{grid-template-columns:1fr}.characterHead img{width:75px}#characterTabs button{padding:8px}}
 </style>
-<header><div class="tools"><button hidden id="back" title="Назад до головного меню" aria-label="Назад">←</button><b>◈ Dota<em>Craft</em>　<small>Dota 2</small></b></div><button hidden id="shop">Перегляд магазину</button><button id="build" disabled>Зібрати VPK</button></header>
+<header><div class="tools"><button hidden id="back" title="Назад до головного меню" aria-label="Назад">←</button><b>◈ Dota<em>Craft</em>　<small>Dota 2</small></b><button id="projects" title="Мої проєкти" disabled><span id="projectName">Мої проєкти</span> ▾</button></div><button hidden id="shop">Перегляд магазину</button><button id="build" disabled>Зібрати VPK</button></header>
 <section id="start">
 <small>МАЙСТЕРНЯ DOTA 2</small><h1>Що редагуємо?</h1>
 <div id="sections">
@@ -196,6 +201,11 @@ select{background:#1c2734;color:inherit;padding:7px;border-radius:6px;max-width:
 </div>
 <footer><span id="voiceStatus" role="status">Вибери дію, потім запиши або імпортуй репліку.</span></footer>
 </article></section>
+<dialog id="projectsDialog" aria-labelledby="projectsTitle">
+<div class="row"><h2 id="projectsTitle">Мої проєкти</h2><button onclick="this.closest('dialog').close()">Закрити</button></div>
+<p><small>Проєкти зберігаються в цьому браузері. Експортуй важливі у файл, щоб мати резервну копію або перенести їх на інший ПК.</small></p>
+<div class="tools"><button id="newProject">+ Новий проєкт</button><button id="importProject">Імпорт з файлу</button><input id="projectFile" type="file" hidden accept=".dotacraft"></div>
+<div id="projectList"></div><p id="projectsStatus" role="status"></p></dialog>
 <dialog id="shopDialog">
 <div class="row"><h2>Магазин · макет</h2><button onclick="this.closest('dialog').close()">Закрити</button></div>
 <p>Збережені іконки мода та поточний ескіз. Натисни на предмет для редагування.</p>
@@ -276,9 +286,3 @@ select{background:#1c2734;color:inherit;padding:7px;border-radius:6px;max-width:
 <footer><span id="status" role="status">Зміни зберігаються в цьому браузері</span><button id="remove" hidden>Вилучити</button></footer>
 </article></main>
 <script type="module" src="/editor.mjs"></script></html>
-
-
-
-
-
-

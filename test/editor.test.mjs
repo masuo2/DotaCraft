@@ -7,6 +7,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import {fileURLToPath} from 'node:url'
+import {decodeProject} from '../projects.mjs'
 import {freePort,launchChrome,readVpk,until,wav} from './helpers.mjs'
 
 const root=fileURLToPath(new URL('..',import.meta.url))
@@ -145,6 +146,63 @@ describe('редактор',{skip:missing,concurrency:true,timeout:240000},()=>{
     const zip=await p.download()
     assert.equal(zip.toString('latin1',0,2),'PK')
     assert.ok(zip.includes('resource/cursor/cursor.res'))
+    assert.deepEqual(p.errors,[])
+  })
+
+  test('проєкти ізольовані, а експорт повертає видалений проєкт',async()=>{
+    const p=await page('projects')
+    const status=text=>p.see("document.querySelector('#startStatus').textContent.includes("+JSON.stringify(text)+")")
+    const saved=()=>p.see("document.querySelector('#save').textContent==='Оновити в моді'")
+    const press=(name,action)=>p.run(`[...document.querySelectorAll('.project')].find(r=>r.querySelector('input').value===${JSON.stringify(name)}).querySelector('[data-action=${action}]').click()`)
+    const rows=n=>p.see("document.querySelectorAll('.project').length==="+n)
+    const moved=async action=>{await p.run('window.beforeMove=true');await action();await p.see("!window.beforeMove&&document.querySelector('#projects')?.disabled===false");await p.run('window.confirm=()=>true')}
+    // Дані з версії без проєктів, зокрема найстаріші з localStorage.
+    const db=work=>p.run(`new Promise((ok,no)=>{const r=indexedDB.open('ItemTint');r.onsuccess=()=>{const t=r.result.transaction('project','readwrite'),s=t.objectStore('project');let out;(${work})(s,v=>out=v);t.oncomplete=()=>{r.result.close();ok(out)};t.onabort=()=>no(t.error)}})`)
+    await db("s=>s.clear()")
+    await p.run("localStorage.setItem('itemtint1',JSON.stringify({blink:[10,50,100]}))")
+    await p.reload();await status('предмети 1')
+    // Ресурс, якого немає в поточній версії гри, має пережити наступне збереження.
+    await db("s=>{s.delete('projects');s.put({blink:[10,50,100],removed_item:[1,2,100]},'items')}")
+    await p.reload();await status('предмети 1')
+    await p.click('openItems');await p.click('heart-tile');await p.click('save');await saved()
+    assert.deepEqual(await db("(s,out)=>{s.get('items').onsuccess=e=>out(Object.keys(e.target.result).sort())}"),['blink','heart','removed_item'])
+    // Збережений, але не змінений предмет не є чернеткою. Змінений є.
+    await p.run("window.asked=0;window.confirm=()=>{asked++;return false}")
+    await p.run("document.querySelector('#hue').value=300;document.querySelector('#hue').dispatchEvent(new Event('input'))")
+    await p.click('projects');await rows(1);await p.click('newProject')
+    await p.see('asked===1')
+    await p.click('save')
+    await p.run("window.confirm=()=>{throw Error('Зайве попередження про чернетки')}")
+    await moved(()=>p.click('newProject'))
+    await status('предмети 0')
+
+    await p.click('openItems');await p.click('rapier-tile');await p.click('save');await saved()
+    await p.click('back');await p.click('openSkills');await p.click('hero-axe');await p.click('openVoice')
+    const sound=path.join(dir,'project.wav')
+    fs.writeFileSync(sound,wav())
+    await p.file('voiceFile',sound);await p.click('saveVoice');await status('звуки 1')
+    await p.click('projects');await rows(2)
+    await p.run("(i=>{i.value='Мій / тест';i.dispatchEvent(new Event('change'))})(document.querySelector('.project.active input'))")
+    await p.see("document.querySelector('#projectName').textContent==='Мій / тест'")
+    await press('Мій / тест','export')
+    const file=await p.download(),content=await decodeProject(new Blob([file]))
+    assert.deepEqual([content.name,Object.keys(content.items),Object.keys(content.recordings).length],['Мій / тест',['rapier'],1])
+
+    await moved(()=>press('Мій мод','open'))
+    await status('предмети 2');await status('звуки 0')
+    await p.click('projects');await rows(2)
+    await press('Мій / тест','remove');await rows(1)
+    const full=path.join(dir,'project.dotacraft'),bad=path.join(dir,'bad.dotacraft')
+    fs.writeFileSync(full,file);fs.writeFileSync(bad,file.subarray(0,file.length>>1))
+    await p.file('projectFile',bad)
+    await p.see("document.querySelector('#projectsStatus').textContent.includes('пошкоджений')")
+    await p.file('projectFile',full);await rows(2)
+    await press('Мій / тест','copy');await rows(3)
+    await moved(()=>press('Мій / тест','open'))
+    await status('предмети 1');await status('звуки 1')
+    const files=[...(await p.build()).keys()]
+    assert.equal(files.length,2,files.join())
+    assert.ok(files.includes('panorama/images/items/rapier_png.vtex_c'))
     assert.deepEqual(p.errors,[])
   })
 

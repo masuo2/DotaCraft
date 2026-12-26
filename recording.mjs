@@ -209,7 +209,7 @@ export async function voiceEditor(storage,refresh){
   }
   $('saveVoice').onclick=()=>commit(false)
   $('removeVoice').onclick=()=>commit(true)
-  return {count,marked,status,hasRu,
+  return {count,marked,status,hasRu,unsaved:()=>dirty,
     open(h,sfx=false){
       hero=h;soundMode=sfx
       rows=groups[(sfx?'sfx:':'')+h.key]

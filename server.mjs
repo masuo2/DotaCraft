@@ -221,6 +221,7 @@ const server=createServer(async(req,res)=>{
     if(req.url.startsWith('/listen/')&&voice)return voice.preview(req.url.slice(8),res)
     if(req.url.startsWith('/base-voice/')&&voice)return voice.preview(req.url.slice(12),res,true)
     if(req.url==='/recording.mjs')return res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'no-store'}).end(fs.readFileSync('recording.mjs'))
+    if(req.url==='/projects.mjs')return res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'no-store'}).end(fs.readFileSync('projects.mjs'))
     if(req.url==='/portraits')return res.end(portraits)
     if(req.url.startsWith('/wall/')||req.url.startsWith('/movie/'))return walls.serve(req.url,res)
     if(req.url.startsWith('/skills/')){

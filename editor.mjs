@@ -1,4 +1,5 @@
 import {voiceEditor} from './recording.mjs'
+import {openProjects,projectsDialog} from './projects.mjs'
 
 const $=id=>document.getElementById(id)
 const gallery=await (await fetch('/catalog')).json()
@@ -93,22 +94,8 @@ $('openCursors').disabled=!cursorIds.length
 $('openCursors').onclick=()=>openEditor(null,true)
 cover('cursorCover',['cursor_attack_enemy','cursor_default','cursor_spell_default'].filter(isCursor))
 
-const db=await new Promise((resolve,reject)=>{
-  const request=indexedDB.open('ItemTint',1)
-  request.onupgradeneeded=()=>request.result.createObjectStore('project')
-  request.onsuccess=()=>resolve(request.result)
-  request.onerror=()=>reject(request.error)
-})
-function storage(key,value){
-  return new Promise((resolve,reject)=>{
-    const write=value!==undefined
-    const tx=db.transaction('project',write?'readwrite':'readonly')
-    const store=tx.objectStore('project')
-    const request=write?store.put(value,key):store.get(key)
-    tx.oncomplete=()=>resolve(request.result)
-    tx.onabort=()=>reject(tx.error)
-  })
-}
+const projects=await openProjects()
+const storage=projects.storage
 const images=new Map()
 async function decode(src){
   if(!images.has(src)){
@@ -132,8 +119,10 @@ async function fitImage(file,w,h,cover){
   img.close()
   return canvas.toDataURL()
 }
-let saved=await storage('items') ?? JSON.parse(localStorage.getItem('itemtint1')||'{}')
-for(const key in saved)if(!items.includes(key)&&!owners.has(key)&&!isCursor(key))delete saved[key]
+let saved=await storage('items')||{}
+// Іконки, яких зараз немає в каталозі, не показуються, але лишаються в проєкті.
+const parked={}
+for(const key in saved)if(!items.includes(key)&&!owners.has(key)&&!isCursor(key)){parked[key]=saved[key];delete saved[key]}
 await Promise.all(Object.values(saved).map(v=>v[5]?.base?decode(v[5].base):null))
 let menu=await storage('menu')||{}
 const voice=await voiceEditor(storage,()=>projectStatus())
@@ -614,8 +603,9 @@ function render(){
   refreshBoard();cursorPreview()
 }
 const drafts=new Map()
+let opened=''
 function keepDraft(){
-  if(current&&!autoTint)drafts.set(current,structuredClone(settings()))
+  if(current&&!autoTint&&JSON.stringify(settings())!==opened)drafts.set(current,structuredClone(settings()))
 }
 function select(id,restore=true){
   if(restore)keepDraft()
@@ -637,6 +627,7 @@ function select(id,restore=true){
   past.length=future.length=0
   stroke=null
   controls.forEach((el,i)=>el.value=(data||[168,drawing?0:85,100])[i])
+  opened=JSON.stringify(settings())
   $('remove').hidden=!saved[id]
   $('save').textContent=cursorMode?'Зберегти курсор':saved[id]?'Оновити в моді':'Додати до мода'
   document.querySelector('.selected')?.classList.remove('selected')
@@ -691,8 +682,8 @@ $('reset').onclick=()=>{
   render()
 }
 async function update(next,message='Збережено в браузері',undo=null){
-  try{await storage('items',next)}catch(e){
-    $('status').textContent='Не вдалося зберегти. Перевір вільне місце у браузері.'
+  try{await storage('items',{...parked,...next})}catch(e){
+    $('status').textContent=e.name==='QuotaExceededError'?'Не вдалося зберегти. Перевір вільне місце у браузері.':'Не вдалося зберегти. '+e.message
     return
   }
   for(const id of drafts.keys())if(saved[id]!==next[id])drafts.delete(id)
@@ -921,3 +912,9 @@ if(heroes.length){
   $('skillCount').textContent=layout.skillError
 }
 
+await projectsDialog(projects,{
+  unsaved(){keepDraft();return drafts.size+(voice.unsaved()?1:0)},
+  busy:()=>busy,
+  checkImage:async src=>{const img=new Image();img.src=src;await img.decode()}
+})
+$('projects').disabled=false

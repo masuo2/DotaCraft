@@ -1,0 +1,301 @@
+// Проєкти в IndexedDB і їхній файл .dotacraft: стиснений gzip JSON.
+const parts=['items','menu','recordings']
+const maxText=400*1024*1024
+const isObject=v=>!!v&&typeof v==='object'&&!Array.isArray(v)
+
+// ---- Файл проєкту ----
+async function toBase64(blob){
+  const bytes=new Uint8Array(await blob.arrayBuffer())
+  let text=''
+  for(let i=0;i<bytes.length;i+=0x8000)text+=String.fromCharCode(...bytes.subarray(i,i+0x8000))
+  return btoa(text)
+}
+export async function encodeProject({name,items,menu,recordings}){
+  // Один дубль може бути на багатьох репліках, тому звук записується один раз.
+  const clips=[],index=new Map(),lines={}
+  for(const [id,blob] of Object.entries(recordings||{})){
+    if(!index.has(blob)){index.set(blob,clips.length);clips.push(await toBase64(blob))}
+    lines[id]=index.get(blob)
+  }
+  const json=JSON.stringify({format:'dotacraft',version:1,name,items:items||{},menu:menu||{},clips,lines})
+  return new Response(new Blob([json]).stream().pipeThrough(new CompressionStream('gzip'))).blob()
+}
+
+const broken=()=>Error('Файл проєкту пошкоджений або має невідомий формат.')
+const need=ok=>{if(!ok)throw broken()}
+const number=(v,min,max)=>{need(typeof v==='number'&&v>=min&&v<=max);return v}
+const base64=(v,max,start='')=>{
+  need(typeof v==='string'&&v.length<=max&&v.startsWith(start)&&v.length%4===0&&/^[A-Za-z0-9+/]*={0,2}$/.test(v))
+  return v
+}
+const color=v=>{need(/^#[0-9a-f]{6}$/i.test(v));return v}
+const png='data:image/png;base64,',pngStart='iVBORw0KGgo'
+function readPixels(v){
+  need(isObject(v))
+  return Object.fromEntries(Object.entries(v).map(([k,c])=>{need(/^\d{1,8}$/.test(k));return [k,color(c)]}))
+}
+// Файл міг надіслати хтось інший. Переносяться лише відомі поля з перевіреними значеннями.
+function readItem(v){
+  need(Array.isArray(v)&&v.length>=3)
+  const out=[number(v[0],0,360),number(v[1],0,100),number(v[2],0,1000),readPixels(v[3]||{}),v[4]||'color']
+  need(['color','gray','white','black'].includes(out[4]))
+  if(v[5]==null)return out
+  const x=v[5],extra={}
+  need(isObject(x))
+  if(x.base){
+    need(typeof x.base==='string'&&x.base.startsWith(png))
+    extra.base=png+base64(x.base.slice(png.length),4000000,pngStart)
+  }
+  if(x.layers){
+    need(Array.isArray(x.layers)&&x.layers.length>0&&x.layers.length<=200)
+    extra.layers=x.layers.map(l=>{
+      need(isObject(l))
+      return {name:String(l.name).slice(0,80),visible:!!l.visible,opacity:number(l.opacity,0,100),pixels:readPixels(l.pixels)}
+    })
+    extra.active=number(x.active||0,0,x.layers.length-1)
+    need(Number.isInteger(extra.active))
+  }
+  if(x.fx){
+    const {negative,glow,outline,gradient,startColor='#5b21b6',endColor='#00ffc8',intensity=65}=x.fx
+    extra.fx={negative:!!negative,glow:!!glow,outline:!!outline,gradient:!!gradient,startColor:color(startColor),endColor:color(endColor),intensity:number(Number(intensity),0,100)}
+  }
+  if(x.hot){
+    need(Array.isArray(x.hot)&&x.hot.length===2)
+    extra.hot=x.hot.map(n=>{need(Number.isInteger(n));return number(n,0,255)})
+  }
+  out.push(extra)
+  return out
+}
+function readClip(text){
+  const bytes=Uint8Array.from(atob(base64(text,1800000)),c=>c.charCodeAt(0)),v=new DataView(bytes.buffer)
+  const tag=i=>String.fromCharCode(...bytes.subarray(i,i+4)),n=bytes.length
+  need(n>=46&&n<=44100*2*15+44&&n%2===0&&tag(0)==='RIFF'&&v.getUint32(4,true)===n-8&&tag(8)==='WAVE'&&tag(12)==='fmt '&&
+    v.getUint32(16,true)===16&&v.getUint16(20,true)===1&&v.getUint16(22,true)===1&&v.getUint32(24,true)===44100&&
+    v.getUint32(28,true)===88200&&v.getUint16(32,true)===2&&v.getUint16(34,true)===16&&tag(36)==='data'&&v.getUint32(40,true)===n-44)
+  return new Blob([bytes],{type:'audio/wav'})
+}
+export async function decodeProject(file){
+  let data
+  try{
+    const chunks=[],reader=file.stream().pipeThrough(new DecompressionStream('gzip')).getReader()
+    for(let size=0;;){
+      const {done,value}=await reader.read()
+      if(done)break
+      size+=value.length
+      if(size>maxText){reader.cancel().catch(()=>{});throw broken()}
+      chunks.push(value)
+    }
+    data=JSON.parse(await new Blob(chunks).text())
+  }catch{throw broken()}
+  need(isObject(data)&&data.format==='dotacraft')
+  if(data.version!==1)throw Error('Цей файл створено в новішій версії DotaCraft.')
+  need(isObject(data.items)&&isObject(data.menu)&&Array.isArray(data.clips)&&isObject(data.lines))
+  const m=data.menu,clips=data.clips.map(readClip)
+  return {
+    name:cleanName(data.name),
+    items:Object.fromEntries(Object.entries(data.items).map(([id,v])=>{need(/^[\w:/.-]{1,160}$/.test(id));return [id,readItem(v)]})),
+    menu:{
+      wallName:String(m.wallName||'').slice(0,300),hideTop:!!m.hideTop,hideBottom:!!m.hideBottom,
+      photo:m.photo?base64(m.photo,14000000,pngStart):'',movie:m.movie?base64(m.movie,28000000,'GkXfo'):''
+    },
+    recordings:Object.fromEntries(Object.entries(data.lines).map(([id,i])=>{
+      need(/^sounds\/[\w/.-]{1,200}$/.test(id)&&Number.isInteger(i)&&!!clips[i])
+      return [id,clips[i]]
+    }))
+  }
+}
+
+export const cleanName=v=>String(v??'').replace(/\s+/g,' ').trim().slice(0,60)||'Без назви'
+export function uniqueName(name,list){
+  const used=new Set(list.map(p=>p.name))
+  let result=name
+  for(let n=2;used.has(result);n++)result=name+' ('+n+')'
+  return result
+}
+export const fileName=name=>name.replace(/[\\/:*?"<>|\x00-\x1f]/g,'_').replace(/[. ]+$/,'')+'.dotacraft'
+
+function tally(key,value){
+  if(key==='menu')return {menu:!!(value?.movie||value?.photo||value?.hideTop||value?.hideBottom)}
+  const ids=Object.keys(value||{})
+  if(key==='recordings')return {sounds:ids.length}
+  const cursors=ids.filter(id=>id.startsWith('cursor_')).length
+  return {icons:ids.length-cursors,cursors}
+}
+
+// ---- Сховище ----
+// Проєкт з id '' користується старими ключами items, menu, recordings,
+// тому правки з попередніх версій лишаються на місці без перенесення.
+export async function openProjects(){
+  const db=await new Promise((resolve,reject)=>{
+    const request=indexedDB.open('ItemTint',1)
+    request.onupgradeneeded=()=>request.result.createObjectStore('project')
+    request.onsuccess=()=>resolve(request.result)
+    request.onerror=()=>reject(request.error)
+  })
+  const at=(id,key)=>id?id+':'+key:key
+  // work отримує список проєктів і сховище в одній транзакції, тож дві вкладки не псують список одна одній.
+  function change(work){
+    return new Promise((resolve,reject)=>{
+      const tx=db.transaction('project','readwrite'),store=tx.objectStore('project')
+      let failure,result
+      const safely=fn=>{try{return fn()}catch(e){failure=e;tx.abort()}}
+      const request=store.get('projects')
+      request.onsuccess=()=>safely(()=>{
+        const list=request.result||[]
+        result=work(list,store,safely)
+        if(!failure)store.put(list,'projects')
+      })
+      tx.oncomplete=()=>resolve(result)
+      tx.onabort=()=>reject(failure||tx.error)
+    })
+  }
+  const read=key=>new Promise((resolve,reject)=>{
+    const request=db.transaction('project').objectStore('project').get(key)
+    request.onsuccess=()=>resolve(request.result)
+    request.onerror=()=>reject(request.error)
+  })
+  const find=(list,id)=>{
+    const project=list.find(p=>p.id===id)
+    if(!project)throw Error('Цей проєкт видалено в іншій вкладці.')
+    return project
+  }
+
+  await change((list,store,safely)=>{
+    if(list.length)return
+    const first={id:'',name:'Мій мод',updated:Date.now(),icons:0,cursors:0,sounds:0,menu:false}
+    list.push(first)
+    for(const key of parts){
+      const request=store.get(key)
+      request.onsuccess=()=>safely(()=>{
+        let value=request.result
+        if(key==='items'&&!value){
+          try{value=JSON.parse(localStorage.getItem('itemtint1'))}catch{}
+          if(value)store.put(value,key)
+        }
+        Object.assign(first,tally(key,value))
+        store.put(list,'projects')
+      })
+    }
+  })
+  const list=()=>read('projects')
+  const projects=await list(),wanted=await read('active')
+  // Поточний проєкт сталий до перезавантаження сторінки, навіть якщо інша вкладка відкрила інший.
+  const current=(projects.find(p=>p.id===wanted)||projects[0]).id
+
+  function storage(key,value){
+    if(value===undefined)return read(at(current,key))
+    return change((list,store)=>{
+      Object.assign(find(list,current),tally(key,value),{updated:Date.now()})
+      store.put(value,at(current,key))
+    })
+  }
+  const activate=id=>change((list,store)=>{find(list,id);store.put(id,'active')})
+  function add(name,data){
+    const id=crypto.randomUUID()
+    return change((list,store)=>{
+      const project={id,name:uniqueName(cleanName(name),list),updated:Date.now(),icons:0,cursors:0,sounds:0,menu:false}
+      for(const key of parts)if(data[key]){
+        store.put(data[key],at(id,key))
+        Object.assign(project,tally(key,data[key]))
+      }
+      list.push(project)
+      return project
+    })
+  }
+  const load=async id=>{
+    const project=find(await list(),id),data={name:project.name}
+    await Promise.all(parts.map(async key=>data[key]=await read(at(id,key))))
+    return data
+  }
+  return {
+    current,storage,list,activate,add,load,
+    rename:(id,name)=>change(list=>{find(list,id).name=uniqueName(cleanName(name),list.filter(p=>p.id!==id))}),
+    async copy(id){const data=await load(id);return add(data.name+' — копія',data)},
+    remove:id=>change((list,store)=>{
+      if(id===current)throw Error('Спочатку відкрий інший проєкт.')
+      list.splice(list.indexOf(find(list,id)),1)
+      for(const key of parts)store.delete(at(id,key))
+    })
+  }
+}
+
+// ---- Вікно «Мої проєкти» ----
+export async function projectsDialog(projects,{unsaved,busy,checkImage}){
+  const $=id=>document.getElementById(id)
+  const status=text=>$('projectsStatus').textContent=text
+  let working=false
+  async function run(action){
+    if(working)return
+    working=true;$('projectsDialog').classList.add('working')
+    try{await action()}
+    catch(e){status(e.name==='QuotaExceededError'?'Не вистачає місця у браузері.':e.message)}
+    finally{working=false;$('projectsDialog').classList.remove('working')}
+  }
+  function mayLeave(){
+    if(busy()){status('Дочекайся завершення збірки VPK.');return false}
+    const n=unsaved()
+    return !n||confirm('Незбережених чернеток: '+n+'. Якщо перейти до іншого проєкту, вони зникнуть. Продовжити?')
+  }
+  async function open(id){
+    await projects.activate(id)
+    location.reload()
+  }
+  async function show(){
+    const list=await projects.list()
+    $('projectName').textContent=list.find(p=>p.id===projects.current)?.name||'Проєкт видалено'
+    $('projectList').replaceChildren(...list.map(p=>{
+      const row=document.createElement('div'),name=document.createElement('input'),info=document.createElement('small'),tools=document.createElement('div')
+      const active=p.id===projects.current
+      row.className='project';row.classList.toggle('active',active);row.dataset.id=p.id
+      name.value=p.name;name.maxLength=60;name.setAttribute('aria-label','Назва проєкту')
+      name.onchange=()=>run(async()=>{await projects.rename(p.id,name.value);await show();status('Назву збережено.')})
+      info.textContent=[active?'Відкрито зараз':'',p.icons?'іконки '+p.icons:'',p.sounds?'звуки '+p.sounds:'',p.cursors?'курсори '+p.cursors:'',p.menu?'меню':'',
+        p.icons||p.sounds||p.cursors||p.menu?'':'порожній','змінено '+new Date(p.updated).toLocaleString('uk',{dateStyle:'short',timeStyle:'short'})].filter(Boolean).join(' · ')
+      tools.className='tools'
+      const button=(text,kind,action)=>{
+        const b=document.createElement('button')
+        b.textContent=text;b.dataset.action=kind;b.setAttribute('aria-label',text+': '+p.name)
+        b.onclick=()=>run(action);tools.append(b)
+        return b
+      }
+      if(!active)button('Відкрити','open',async()=>{if(mayLeave())await open(p.id)})
+      button('Експорт','export',async()=>{
+        status('Готую файл…')
+        const data=await projects.load(p.id),a=document.createElement('a')
+        a.href=URL.createObjectURL(await encodeProject(data));a.download=fileName(data.name);a.click()
+        setTimeout(()=>URL.revokeObjectURL(a.href),60000)
+        status('Збережено файл «'+a.download+'».'+(active&&unsaved()?' Незбережені чернетки до нього не ввійшли.':''))
+      })
+      button('Копія','copy',async()=>{const made=await projects.copy(p.id);await show();status('Створено «'+made.name+'».')})
+      if(!active)button('Видалити','remove',async()=>{
+        if(!confirm('Видалити проєкт «'+p.name+'» з усіма правками? Повернути його можна буде лише з файлу експорту.'))return
+        await projects.remove(p.id);await show();status('Проєкт «'+p.name+'» видалено.')
+      })
+      row.append(name,info,tools)
+      return row
+    }))
+  }
+  $('projects').onclick=()=>run(async()=>{
+    status('');await show();$('projectsDialog').showModal()
+    // Просить браузер не очищати сховище автоматично, коли бракує місця.
+    navigator.storage?.persist?.().catch(()=>{})
+  })
+  $('newProject').onclick=()=>run(async()=>{
+    if(!mayLeave())return
+    await open((await projects.add('Новий проєкт',{})).id)
+  })
+  $('importProject').onclick=()=>$('projectFile').click()
+  $('projectFile').onchange=e=>{
+    const file=e.target.files[0];e.target.value=''
+    if(file)run(async()=>{
+      status('Перевіряю файл…')
+      const data=await decodeProject(file)
+      const images=Object.values(data.items).map(v=>v[5]?.base).filter(Boolean)
+      if(data.menu.photo)images.push(png+data.menu.photo)
+      try{for(const src of images)await checkImage(src)}catch{throw broken()}
+      const made=await projects.add(data.name,data)
+      await show();status('Імпортовано «'+made.name+'». Натисни «Відкрити», щоб перейти до нього.')
+    })
+  }
+  await show()
+}
