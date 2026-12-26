@@ -9,6 +9,6 @@
   "scripts": {
     "start": "node --env-file-if-exists=.env server.mjs",
     "test": "node --env-file-if-exists=.env --test \"test/*.test.mjs\"",
-    "test:unit": "node --test test/unit.test.mjs test/projects.test.mjs test/setup.test.mjs"
+    "test:unit": "node --test test/unit.test.mjs test/projects.test.mjs test/i18n.test.mjs test/setup.test.mjs"
   }
 }

@@ -1,4 +1,6 @@
 // Проєкти в IndexedDB і їхній файл .dotacraft: стиснений gzip JSON.
+import {lang,t} from './i18n.mjs'
+
 const parts=['items','menu','recordings']
 const maxText=400*1024*1024
 const isObject=v=>!!v&&typeof v==='object'&&!Array.isArray(v)
@@ -21,7 +23,7 @@ export async function encodeProject({name,items,menu,recordings}){
   return new Response(new Blob([json]).stream().pipeThrough(new CompressionStream('gzip'))).blob()
 }
 
-const broken=()=>Error('Файл проєкту пошкоджений або має невідомий формат.')
+const broken=()=>Error(t('Файл проєкту пошкоджений або має невідомий формат.'))
 const need=ok=>{if(!ok)throw broken()}
 const number=(v,min,max)=>{need(typeof v==='number'&&v>=min&&v<=max);return v}
 const base64=(v,max,start='')=>{
@@ -88,7 +90,7 @@ export async function decodeProject(file){
     data=JSON.parse(await new Blob(chunks).text())
   }catch{throw broken()}
   need(isObject(data)&&data.format==='dotacraft')
-  if(data.version!==1)throw Error('Цей файл створено в новішій версії DotaCraft.')
+  if(data.version!==1)throw Error(t('Цей файл створено в новішій версії DotaCraft.'))
   need(isObject(data.items)&&isObject(data.menu)&&Array.isArray(data.clips)&&isObject(data.lines))
   const m=data.menu,clips=data.clips.map(readClip)
   return {
@@ -105,7 +107,7 @@ export async function decodeProject(file){
   }
 }
 
-export const cleanName=v=>String(v??'').replace(/\s+/g,' ').trim().slice(0,60)||'Без назви'
+export const cleanName=v=>String(v??'').replace(/\s+/g,' ').trim().slice(0,60)||t('Без назви')
 export function uniqueName(name,list){
   const used=new Set(list.map(p=>p.name))
   let result=name
@@ -156,13 +158,13 @@ export async function openProjects(){
   })
   const find=(list,id)=>{
     const project=list.find(p=>p.id===id)
-    if(!project)throw Error('Цей проєкт видалено в іншій вкладці.')
+    if(!project)throw Error(t('Цей проєкт видалено в іншій вкладці.'))
     return project
   }
 
   await change((list,store,safely)=>{
     if(list.length)return
-    const first={id:'',name:'Мій мод',updated:Date.now(),icons:0,cursors:0,sounds:0,menu:false}
+    const first={id:'',name:t('Мій мод'),updated:Date.now(),icons:0,cursors:0,sounds:0,menu:false}
     list.push(first)
     for(const key of parts){
       const request=store.get(key)
@@ -210,9 +212,9 @@ export async function openProjects(){
   return {
     current,storage,list,activate,add,load,
     rename:(id,name)=>change(list=>{find(list,id).name=uniqueName(cleanName(name),list.filter(p=>p.id!==id))}),
-    async copy(id){const data=await load(id);return add(data.name+' — копія',data)},
+    async copy(id){const data=await load(id);return add(t('{name} — копія',{name:data.name}),data)},
     remove:id=>change((list,store)=>{
-      if(id===current)throw Error('Спочатку відкрий інший проєкт.')
+      if(id===current)throw Error(t('Спочатку відкрий інший проєкт.'))
       list.splice(list.indexOf(find(list,id)),1)
       for(const key of parts)store.delete(at(id,key))
     })
@@ -220,7 +222,7 @@ export async function openProjects(){
 }
 
 // ---- Вікно «Мої проєкти» ----
-export async function projectsDialog(projects,{unsaved,busy,checkImage}){
+export async function projectsDialog(projects,{unsaved,mayLeave,busy,checkImage}){
   const $=id=>document.getElementById(id)
   const status=text=>$('projectsStatus').textContent=text
   let working=false
@@ -228,13 +230,12 @@ export async function projectsDialog(projects,{unsaved,busy,checkImage}){
     if(working)return
     working=true;$('projectsDialog').classList.add('working')
     try{await action()}
-    catch(e){status(e.name==='QuotaExceededError'?'Не вистачає місця у браузері.':e.message)}
+    catch(e){status(e.name==='QuotaExceededError'?t('Не вистачає місця у браузері.'):e.message)}
     finally{working=false;$('projectsDialog').classList.remove('working')}
   }
-  function mayLeave(){
-    if(busy()){status('Дочекайся завершення збірки VPK.');return false}
-    const n=unsaved()
-    return !n||confirm('Незбережених чернеток: '+n+'. Якщо перейти до іншого проєкту, вони зникнуть. Продовжити?')
+  function canLeave(){
+    if(busy()){status(t('Дочекайся завершення збірки VPK.'));return false}
+    return mayLeave()
   }
   async function open(id){
     await projects.activate(id)
@@ -242,15 +243,15 @@ export async function projectsDialog(projects,{unsaved,busy,checkImage}){
   }
   async function show(){
     const list=await projects.list()
-    $('projectName').textContent=list.find(p=>p.id===projects.current)?.name||'Проєкт видалено'
+    $('projectName').textContent=list.find(p=>p.id===projects.current)?.name||t('Проєкт видалено')
     $('projectList').replaceChildren(...list.map(p=>{
       const row=document.createElement('div'),name=document.createElement('input'),info=document.createElement('small'),tools=document.createElement('div')
       const active=p.id===projects.current
       row.className='project';row.classList.toggle('active',active);row.dataset.id=p.id
-      name.value=p.name;name.maxLength=60;name.setAttribute('aria-label','Назва проєкту')
-      name.onchange=()=>run(async()=>{await projects.rename(p.id,name.value);await show();status('Назву збережено.')})
-      info.textContent=[active?'Відкрито зараз':'',p.icons?'іконки '+p.icons:'',p.sounds?'звуки '+p.sounds:'',p.cursors?'курсори '+p.cursors:'',p.menu?'меню':'',
-        p.icons||p.sounds||p.cursors||p.menu?'':'порожній','змінено '+new Date(p.updated).toLocaleString('uk',{dateStyle:'short',timeStyle:'short'})].filter(Boolean).join(' · ')
+      name.value=p.name;name.maxLength=60;name.setAttribute('aria-label',t('Назва проєкту'))
+      name.onchange=()=>run(async()=>{await projects.rename(p.id,name.value);await show();status(t('Назву збережено.'))})
+      info.textContent=[active?t('Відкрито зараз'):'',p.icons?t('іконки {n}',{n:p.icons}):'',p.sounds?t('звуки {n}',{n:p.sounds}):'',p.cursors?t('курсори {n}',{n:p.cursors}):'',p.menu?t('меню'):'',
+        p.icons||p.sounds||p.cursors||p.menu?'':t('порожній'),t('змінено {date}',{date:new Date(p.updated).toLocaleString(lang==='en'?'en-GB':lang,{dateStyle:'short',timeStyle:'short'})})].filter(Boolean).join(' · ')
       tools.className='tools'
       const button=(text,kind,action)=>{
         const b=document.createElement('button')
@@ -258,18 +259,18 @@ export async function projectsDialog(projects,{unsaved,busy,checkImage}){
         b.onclick=()=>run(action);tools.append(b)
         return b
       }
-      if(!active)button('Відкрити','open',async()=>{if(mayLeave())await open(p.id)})
-      button('Експорт','export',async()=>{
-        status('Готую файл…')
+      if(!active)button(t('Відкрити'),'open',async()=>{if(canLeave())await open(p.id)})
+      button(t('Експорт'),'export',async()=>{
+        status(t('Готую файл…'))
         const data=await projects.load(p.id),a=document.createElement('a')
         a.href=URL.createObjectURL(await encodeProject(data));a.download=fileName(data.name);a.click()
         setTimeout(()=>URL.revokeObjectURL(a.href),60000)
-        status('Збережено файл «'+a.download+'».'+(active&&unsaved()?' Незбережені чернетки до нього не ввійшли.':''))
+        status(t('Збережено файл «{name}».',{name:a.download})+(active&&unsaved()?' '+t('Незбережені чернетки до нього не ввійшли.'):''))
       })
-      button('Копія','copy',async()=>{const made=await projects.copy(p.id);await show();status('Створено «'+made.name+'».')})
-      if(!active)button('Видалити','remove',async()=>{
-        if(!confirm('Видалити проєкт «'+p.name+'» з усіма правками? Повернути його можна буде лише з файлу експорту.'))return
-        await projects.remove(p.id);await show();status('Проєкт «'+p.name+'» видалено.')
+      button(t('Копія'),'copy',async()=>{const made=await projects.copy(p.id);await show();status(t('Створено «{name}».',{name:made.name}))})
+      if(!active)button(t('Видалити'),'remove',async()=>{
+        if(!confirm(t('Видалити проєкт «{name}» з усіма правками? Повернути його можна буде лише з файлу експорту.',{name:p.name})))return
+        await projects.remove(p.id);await show();status(t('Проєкт «{name}» видалено.',{name:p.name}))
       })
       row.append(name,info,tools)
       return row
@@ -281,20 +282,20 @@ export async function projectsDialog(projects,{unsaved,busy,checkImage}){
     navigator.storage?.persist?.().catch(()=>{})
   })
   $('newProject').onclick=()=>run(async()=>{
-    if(!mayLeave())return
-    await open((await projects.add('Новий проєкт',{})).id)
+    if(!canLeave())return
+    await open((await projects.add(t('Новий проєкт'),{})).id)
   })
   $('importProject').onclick=()=>$('projectFile').click()
   $('projectFile').onchange=e=>{
     const file=e.target.files[0];e.target.value=''
     if(file)run(async()=>{
-      status('Перевіряю файл…')
+      status(t('Перевіряю файл…'))
       const data=await decodeProject(file)
       const images=Object.values(data.items).map(v=>v[5]?.base).filter(Boolean)
       if(data.menu.photo)images.push(png+data.menu.photo)
       try{for(const src of images)await checkImage(src)}catch{throw broken()}
       const made=await projects.add(data.name,data)
-      await show();status('Імпортовано «'+made.name+'». Натисни «Відкрити», щоб перейти до нього.')
+      await show();status(t('Імпортовано «{name}». Натисни «Відкрити», щоб перейти до нього.',{name:made.name}))
     })
   }
   await show()

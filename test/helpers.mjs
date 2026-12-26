@@ -76,13 +76,16 @@ export async function launchChrome(exe,profile){
     child.stdio[3].write(JSON.stringify({id,method,params,sessionId})+'\0')
   })
   // Окремий контекст = окрема IndexedDB, тому сценарії не бачать змін один одного.
-  async function open(url,folder){
+  async function open(url,folder,language='uk'){
     const {browserContextId}=await call('Target.createBrowserContext')
     const {targetId}=await call('Target.createTarget',{url:'about:blank',browserContextId,newWindow:true,width:1440,height:960})
     const {sessionId}=await call('Target.attachToTarget',{targetId,flatten:true})
     errors.set(sessionId,[])
     await call('Browser.setDownloadBehavior',{behavior:'allowAndName',browserContextId,downloadPath:folder,eventsEnabled:true})
     await call('Runtime.enable',{},sessionId)
+    await call('Page.enable',{},sessionId)
+    // Лише початкова мова: перемикач має працювати й після перезавантаження.
+    await call('Page.addScriptToEvaluateOnNewDocument',{source:`if(location.protocol==='http:'&&!localStorage.dotacraftLanguage)localStorage.dotacraftLanguage='${language}'`},sessionId)
     const run=async expression=>{
       const r=await call('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true},sessionId)
       if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text)

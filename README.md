@@ -2,7 +2,7 @@
 
 Локальний редактор модів Dota 2 для Windows. Змінюєш іконки, портрети, озвучення, звуки й фон меню у браузері та отримуєш готовий файл VPK.
 
-*English: a local Windows editor for Dota 2 mods. Edit icons, portraits, voice lines, sounds and the menu background in your browser, then export a VPK. The interface is in Ukrainian for now.*
+*English: a local Windows editor for Dota 2 mods. Edit icons, portraits, voice lines, sounds and the menu background in your browser, then export a VPK. Download the ZIP, unpack it and run `DotaCraft.cmd`: missing tools are downloaded automatically. The interface is available in English, Ukrainian and Russian.*
 
 ![Редактор іконок](docs/editor.png)
 
@@ -12,6 +12,7 @@
 - **Герої:** три портрети, основні репліки та звуки здібностей. Можна записати з мікрофона або імпортувати аудіо.
 - **Головне меню:** власне фото, GIF або відео, приховування банерів подій.
 - **Мої проєкти:** окремі набори правок, експорт у файл `.dotacraft` та імпорт із нього.
+- **Три мови:** українська, англійська й російська. Перемикач угорі праворуч.
 - **Курсори:** зображення й точка кліку, експорт в окремий ZIP.
 
 Усе працює на твоєму комп'ютері за адресою 127.0.0.1. Оригінальні файли гри не змінюються.

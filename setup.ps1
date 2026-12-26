@@ -18,6 +18,30 @@ function Import-Settings {
   }
 }
 
+Import-Settings
+$languages = 'uk', 'en', 'ru'
+if ($languages -notcontains $env:DOTACRAFT_LANG) {
+  $culture = (Get-UICulture).TwoLetterISOLanguageName
+  $env:DOTACRAFT_LANG = if ($languages -contains $culture) { $culture } else { 'en' }
+}
+# Порядок: uk, en, ru.
+$messages = @{
+  download = 'Завантажую {0} {1}, близько {2} МБ', 'Downloading {0} {1}, about {2} MB', 'Скачиваю {0} {1}, около {2} МБ'
+  done = 'Готово', 'Done', 'Готово'
+  downloadFailed = 'Не вдалося завантажити {0}. Перевір інтернет і запусти DotaCraft ще раз.', 'Could not download {0}. Check your internet connection and start DotaCraft again.', 'Не удалось скачать {0}. Проверь интернет и запусти DotaCraft ещё раз.'
+  badHash = 'Контрольна сума {0} не збігається. Файл не встановлено.', 'The checksum of {0} does not match. The file was not installed.', 'Контрольная сумма {0} не совпадает. Файл не установлен.'
+  unpackFailed = 'Не вдалося розпакувати {0}.', 'Could not unpack {0}.', 'Не удалось распаковать {0}.'
+  badGamePath = 'DOTA_GAME вказує не на папку Dota 2. Шукаю через Steam.', 'DOTA_GAME does not point to the Dota 2 folder. Searching through Steam.', 'DOTA_GAME указывает не на папку Dota 2. Ищу через Steam.'
+  steamFailed = 'Не вдалося відкрити Steam. Відкрий його самостійно.', 'Could not open Steam. Please open it yourself.', 'Не удалось открыть Steam. Открой его самостоятельно.'
+  noDota = 'Не знайдено Dota 2. Встанови її через Steam і запусти DotaCraft ще раз. Якщо гра вже є, вкажи DOTA_GAME у .env.', 'Dota 2 was not found. Install it through Steam and start DotaCraft again. If the game is already installed, set DOTA_GAME in .env.', 'Dota 2 не найдена. Установи её через Steam и запусти DotaCraft ещё раз. Если игра уже есть, укажи DOTA_GAME в .env.'
+  noVideo = 'Фон з GIF і відео поки недоступний.', 'GIF and video backgrounds are unavailable for now.', 'Фон из GIF и видео пока недоступен.'
+  tools1 = 'Залишився один крок: Dota 2 Workshop Tools. Без них редактор працює, але не збирає VPK.', 'One step left: Dota 2 Workshop Tools. The editor works without them but cannot build a VPK.', 'Остался один шаг: Dota 2 Workshop Tools. Без них редактор работает, но не собирает VPK.'
+  tools2 = 'У Steam: Dota 2 > Властивості > DLC > постав галочку Dota 2 Workshop Tools DLC.', 'In Steam: Dota 2 > Properties > DLC > tick Dota 2 Workshop Tools DLC.', 'В Steam: Dota 2 > Свойства > DLC > поставь галочку Dota 2 Workshop Tools DLC.'
+  tools3 = 'Коли Steam завершить завантаження, VPK можна збирати без перезапуску.', 'Once Steam finishes downloading, you can build a VPK without restarting.', 'Когда Steam закончит загрузку, VPK можно собирать без перезапуска.'
+  start = 'Запускаю DotaCraft. Не закривай це вікно, поки користуєшся редактором.', 'Starting DotaCraft. Keep this window open while you use the editor.', 'Запускаю DotaCraft. Не закрывай это окно, пока пользуешься редактором.'
+}
+function Get-Message([string]$key) { return $messages[$key][[array]::IndexOf($languages, $env:DOTACRAFT_LANG)] -f $args }
+
 function Test-File([string]$path) { return $path -and (Test-Path -LiteralPath $path -PathType Leaf) }
 
 # Повертає шлях до програми. Папка з остаточною назвою з'являється лише після перевірки та повного розпакування.
@@ -25,7 +49,7 @@ function Install-Tool($tool, [string]$id) {
   $target = Join-Path $toolsRoot "$id-$($tool.version)"
   $exe = Join-Path $target $tool.exe
   if (Test-File $exe) { return $exe }
-  Write-Host "Завантажую $($tool.title) $($tool.version), близько $($tool.megabytes) МБ"
+  Write-Host (Get-Message download $tool.title $tool.version $tool.megabytes)
   Write-Host "  $($tool.url)"
   $work = Join-Path $toolsRoot ('tmp-' + [guid]::NewGuid().ToString('N'))
   New-Item -ItemType Directory -Force -Path (Join-Path $work 'files') | Out-Null
@@ -33,19 +57,19 @@ function Install-Tool($tool, [string]$id) {
   try {
     # Відносні назви, щоб кирилиця в імені користувача не заважала curl і tar.
     & (Join-Path $system 'curl.exe') --location --fail --retry 3 --connect-timeout 20 --ssl-revoke-best-effort --progress-bar --output tool.zip $tool.url | Out-Host
-    if ($LASTEXITCODE) { throw "Не вдалося завантажити $($tool.title). Перевір інтернет і запусти DotaCraft ще раз." }
+    if ($LASTEXITCODE) { throw (Get-Message downloadFailed $tool.title) }
     if ((Get-FileHash -LiteralPath (Join-Path $work 'tool.zip') -Algorithm SHA256).Hash -ne $tool.sha256) {
-      throw "Контрольна сума $($tool.title) не збігається. Файл не встановлено."
+      throw (Get-Message badHash $tool.title)
     }
     & (Join-Path $system 'tar.exe') -xf tool.zip -C files | Out-Host
-    if ($LASTEXITCODE -or -not (Test-File (Join-Path $work "files\$($tool.exe)"))) { throw "Не вдалося розпакувати $($tool.title)." }
+    if ($LASTEXITCODE -or -not (Test-File (Join-Path $work "files\$($tool.exe)"))) { throw (Get-Message unpackFailed $tool.title) }
     if (Test-Path -LiteralPath $target) { Remove-Item -LiteralPath $target -Recurse -Force }
     Move-Item -LiteralPath (Join-Path $work 'files') -Destination $target
   } finally {
     Pop-Location
     Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
   }
-  Write-Host "  Готово"
+  Write-Host "  $(Get-Message done)"
   return $exe
 }
 
@@ -75,7 +99,7 @@ function Find-Dota {
   $pak = 'dota\pak01_dir.vpk'
   if ($env:DOTA_GAME) {
     if (Test-File (Join-Path $env:DOTA_GAME $pak)) { return $env:DOTA_GAME }
-    Write-Host 'DOTA_GAME вказує не на папку Dota 2. Шукаю через Steam.'
+    Write-Host (Get-Message badGamePath)
   }
   if (-not $SteamPath) {
     $SteamPath = (Get-ItemProperty 'HKCU:\Software\Valve\Steam' -ErrorAction SilentlyContinue).SteamPath
@@ -96,17 +120,16 @@ function Find-Dota {
 
 function Open-Steam([string]$link) {
   if ($NoStart) { return }
-  try { Start-Process $link } catch { Write-Host 'Не вдалося відкрити Steam. Відкрий його самостійно.' }
+  try { Start-Process $link } catch { Write-Host (Get-Message steamFailed) }
 }
 
 try {
-  Import-Settings
   $tools = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'tools.json') -Raw -Encoding UTF8 | ConvertFrom-Json
 
   $game = Find-Dota
   if (-not $game) {
     Open-Steam 'steam://install/570'
-    throw 'Не знайдено Dota 2. Встанови її через Steam і запусти DotaCraft ще раз. Якщо гра вже є, вкажи DOTA_GAME у .env.'
+    throw (Get-Message noDota)
   }
   $env:DOTA_GAME = $game
 
@@ -119,15 +142,15 @@ try {
   if (-not $ffmpeg) {
     # Потрібен лише для GIF і відео, тому решта редактора має працювати й без нього.
     try { $ffmpeg = Install-Tool $tools.ffmpeg 'ffmpeg' }
-    catch { Write-Host "$($_.Exception.Message) Фон з GIF і відео поки недоступний." }
+    catch { Write-Host "$($_.Exception.Message) $(Get-Message noVideo)" }
   }
   if ($ffmpeg) { $env:FFMPEG = $ffmpeg }
 
   if (-not (Test-File (Join-Path $game 'bin\win64\resourcecompiler.exe'))) {
     Write-Host ''
-    Write-Host 'Залишився один крок: Dota 2 Workshop Tools. Без них редактор працює, але не збирає VPK.'
-    Write-Host 'У Steam: Dota 2 > Властивості > DLC > постав галочку Dota 2 Workshop Tools DLC.'
-    Write-Host 'Коли Steam завершить завантаження, VPK можна збирати без перезапуску.'
+    Write-Host (Get-Message tools1)
+    Write-Host (Get-Message tools2)
+    Write-Host (Get-Message tools3)
     Write-Host ''
     Open-Steam 'steam://gameproperties/570'
   }
@@ -137,7 +160,7 @@ try {
     foreach ($name in 'DOTA_GAME', 'VRF_CLI', 'FFMPEG') { Write-Host "$name=$([Environment]::GetEnvironmentVariable($name))" }
     exit 0
   }
-  Write-Host 'Запускаю DotaCraft. Не закривай це вікно, поки користуєшся редактором.'
+  Write-Host (Get-Message start)
   Set-Location -LiteralPath $PSScriptRoot
   & $node server.mjs
   exit $LASTEXITCODE

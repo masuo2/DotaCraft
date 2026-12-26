@@ -1,3 +1,4 @@
+import {t} from './i18n.mjs'
 import {menuSources} from './menu.mjs'
 import {characters} from './character.mjs'
 import {transcode} from './movie.mjs'
@@ -16,7 +17,7 @@ import {fileURLToPath} from 'node:url'
 process.chdir(path.dirname(fileURLToPath(import.meta.url)))
 const game = process.env.DOTA_GAME || ['D:/steam','C:/Program Files (x86)/Steam','D:/SteamLibrary','E:/SteamLibrary','F:/SteamLibrary','G:/SteamLibrary']
   .map(s=>path.resolve(s,'steamapps/common/dota 2 beta/game')).find(g=>fs.existsSync(path.join(g,'dota/pak01_dir.vpk')))
-if(!game) throw Error('Вкажіть DOTA_GAME у .env згідно з README')
+if(!game) throw Error(t('Вкажіть DOTA_GAME у .env згідно з README'))
 const tools=path.join(process.env.APPDATA,'Dota 2 Mod Manager/toolchain/vrf')
 const vrf=process.env.VRF_CLI || (fs.existsSync(tools) && fs.readdirSync(tools).sort((a,b)=>b.localeCompare(a,'en',{numeric:true})).map(v=>path.join(tools,v,'Source2Viewer-CLI.exe')).find(f=>fs.existsSync(f)))
 const pak=path.join(game,'dota/pak01_dir.vpk')
@@ -25,16 +26,16 @@ const stamp=String(fs.statSync(pak).mtimeMs)
 const cache=path.resolve('.cache',stamp)
 const icons=path.join(cache,dir)
 if(!fs.existsSync(cache+'/ready')){
-  if(!vrf) throw Error('Вкажіть VRF_CLI у .env згідно з README')
-  console.log('Читаю іконки Dota 2…')
+  if(!vrf) throw Error(t('Вкажіть VRF_CLI у .env згідно з README'))
+  console.log(t('Читаю іконки Dota 2…'))
   fs.mkdirSync(cache,{recursive:true})
   execFileSync(vrf,['-i',pak,'-f',dir+'/','-e','vtex_c','-d','-o',cache],{maxBuffer:16000000})
-  if(!fs.existsSync(icons+'/blink_png.png')) throw Error('Не знайдено blink_png.png')
+  if(!fs.existsSync(icons+'/blink_png.png')) throw Error(t('Не знайдено blink_png.png'))
   fs.writeFileSync(cache+'/ready','')
 }
 const definitions=path.join(cache,'scripts/npc/items.txt')
 if(!fs.existsSync(definitions)){
-  if(!vrf) throw Error('Вкажіть VRF_CLI у .env згідно з README')
+  if(!vrf) throw Error(t('Вкажіть VRF_CLI у .env згідно з README'))
   execFileSync(vrf,['-i',pak,'-f','scripts/npc/items.txt','-o',cache],{maxBuffer:16000000})
 }
 const available=fs.readdirSync(icons).filter(f=>/^[a-z0-9_.-]+_png\.png$/i.test(f)).map(f=>f.slice(0,-8))
@@ -52,15 +53,15 @@ try{
     const name=tag.match(/\/banners\/front_page_(\w+)\.vxml/)?.[1]
     if(pos&&name)layout.events[pos]=name.replace(/^cell_|_cell$/g,'').split('_').map(w=>w==='of'?w:w.charAt(0).toUpperCase()+w.slice(1)).join(' ')
   }
-}catch(err){console.warn('Додаткові дані меню недоступні',err.message)}
+}catch(err){console.warn(t('Додаткові дані меню недоступні'),t(err.message))}
 const spells='panorama/images/spellicons'
 const assets=new Map(list.map(id=>[id,'items/'+id]))
 const heroes=[]
 try{
   const npc=path.join(cache,'scripts/npc')
   if(!fs.existsSync(cache+'/skills-ready')){
-    if(!vrf)throw Error('Вкажіть VRF_CLI у .env')
-    console.log('Читаю здібності героїв Dota 2…')
+    if(!vrf)throw Error('Вкажіть VRF_CLI у .env згідно з README')
+    console.log(t('Читаю здібності героїв Dota 2…'))
     execFileSync(vrf,['-i',pak,'-f','scripts/npc/npc_heroes.txt,scripts/npc/heroes/,'+spells+'/','-e','txt,vtex_c','-d','-o',cache],{maxBuffer:64000000,windowsHide:true})
   }
   const textures=new Set(fs.readdirSync(path.join(cache,spells)).filter(f=>/^[a-z0-9_]+_png\.png$/.test(f)).map(f=>f.slice(0,-8)))
@@ -87,13 +88,13 @@ try{
   if(!heroes.length)throw Error('Не знайдено іконок здібностей')
   heroes.sort((a,b)=>a.name.localeCompare(b.name,'en'))
   fs.writeFileSync(cache+'/skills-ready','')
-}catch(err){console.warn(err.message);layout.skillError='Не вдалося прочитати здібності. Перевір Source2Viewer і перезапусти сервер.'}
+}catch(err){console.warn(t(err.message));layout.skillError='Не вдалося прочитати здібності. Перевір Source2Viewer і перезапусти сервер.'}
 layout.heroes=heroes
 let cursors
-try{cursors=cursorLibrary(game)}catch(e){console.warn('Курсори недоступні',e.message)}
+try{cursors=cursorLibrary(game)}catch(e){console.warn(t('Курсори недоступні'),t(e.message))}
 let voice
 try{voice=voiceLibrary({heroes,pak,cache,vrf})}
-catch(e){console.warn('Озвучення недоступне',e.message)}
+catch(e){console.warn(t('Озвучення недоступне'),t(e.message))}
 const walls=localBackgrounds(cache,vrf)
 layout.backgrounds=walls.backgrounds
 const portraitBase='panorama/images/heroes/npc_dota_hero_'
@@ -102,12 +103,12 @@ try{
   if(vrf&&!fs.existsSync(portraitFile('axe'))){
     execFileSync(vrf,['-i',pak,'-f',portraitBase,'-e','vtex_c','-d','-o',cache],{windowsHide:true,maxBuffer:8000000})
   }
-}catch(err){console.warn('Портрети героїв недоступні',err.message)}
+}catch(err){console.warn(t('Портрети героїв недоступні'),t(err.message))}
 const portraits=JSON.stringify(Object.fromEntries(heroes.map(h=>[h.key,'data:image/png;base64,'+fs.readFileSync(
   fs.existsSync(portraitFile(h.key))?portraitFile(h.key):path.join(cache,'panorama/images',assets.get(h.keys[0])+'_png.png'),'base64')])))
 const png=id=>path.join(cache,'panorama/images',assets.get(id)+'_png.png')
 try{characters({cache,pak,vrf,heroes,assets,voice})}
-catch(err){console.error('Кастомізація персонажа:',err.message)}
+catch(err){console.error(t('Кастомізація персонажа')+':',t(err.message))}
 
 // Load the entire gallery before browsing, including the last row.
 const gallery=JSON.stringify(Object.fromEntries(list.map(id=>[
@@ -198,7 +199,7 @@ function openEditor(){
   console.log(url)
   if(!process.env.NO_OPEN){
     const browser=spawn('explorer.exe',[url],{windowsHide:true,detached:true,stdio:'ignore'})
-    browser.on('error',()=>console.log('Відкрий у браузері '+url))
+    browser.on('error',()=>console.log(t('Відкрий у браузері {url}',{url})))
     browser.unref()
   }
 }
@@ -221,7 +222,7 @@ const server=createServer(async(req,res)=>{
     if(req.url.startsWith('/listen/')&&voice)return voice.preview(req.url.slice(8),res)
     if(req.url.startsWith('/base-voice/')&&voice)return voice.preview(req.url.slice(12),res,true)
     if(req.url==='/recording.mjs')return res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'no-store'}).end(fs.readFileSync('recording.mjs'))
-    if(req.url==='/projects.mjs')return res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'no-store'}).end(fs.readFileSync('projects.mjs'))
+    if(['/projects.mjs','/i18n.mjs'].includes(req.url))return res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'no-store'}).end(fs.readFileSync(req.url.slice(1)))
     if(req.url==='/portraits')return res.end(portraits)
     if(req.url.startsWith('/wall/')||req.url.startsWith('/movie/'))return walls.serve(req.url,res)
     if(req.url.startsWith('/skills/')){
@@ -244,7 +245,7 @@ const server=createServer(async(req,res)=>{
     }
     res.writeHead(404).end()
   }catch(err){
-    console.error(err.stdout?.toString().slice(-1800)||err.message)
+    console.error(err.stdout?.toString().slice(-1800)||t(err.message))
     res.writeHead(500).end(err.message.slice(0,400))
   }
 })
@@ -253,13 +254,13 @@ server.on('error',async err=>{
     try{
       const response=await fetch(url+'/dotacraft/status',{redirect:'error',signal:AbortSignal.timeout(5000)})
       if(response.ok&&(await response.json()).app==='DotaCraft'){
-        console.log('DotaCraft вже працює. Відкриваю редактор.')
+        console.log(t('DotaCraft вже працює. Відкриваю редактор.'))
         openEditor()
         return
       }
     }catch{}
-    console.error('Порт '+port+' зайнятий. Закрий попереднє вікно сервера DotaCraft і повтори запуск.')
-  }else console.error('Не вдалося запустити DotaCraft:',err.message)
+    console.error(t('Порт {port} зайнятий. Закрий попереднє вікно сервера DotaCraft і повтори запуск.',{port}))
+  }else console.error(t('Не вдалося запустити DotaCraft:'),err.message)
   process.exitCode=1
 })
 server.listen(port,'127.0.0.1',openEditor)

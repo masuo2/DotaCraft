@@ -1,7 +1,9 @@
+import {lang,t,fromServer,translatePage,setLanguage} from './i18n.mjs'
 import {voiceEditor} from './recording.mjs'
 import {openProjects,projectsDialog} from './projects.mjs'
 
 const $=id=>document.getElementById(id)
+translatePage()
 const gallery=await (await fetch('/catalog')).json()
 const items=Object.keys(gallery)
 let ids=items,hero=null
@@ -11,7 +13,7 @@ const owners=new Map(heroes.flatMap(h=>[...h.keys,...Object.keys(h.faces||{})].m
 const requests=new Map()
 async function loadSpells(h){
   if(!requests.has(h.key))requests.set(h.key,fetch('/skills/'+h.key).then(async r=>{
-    if(!r.ok)throw Error('Не вдалося завантажити здібності героя')
+    if(!r.ok)throw Error(t('Не вдалося завантажити здібності героя'))
     Object.assign(gallery,await r.json())
   }).catch(err=>{requests.delete(h.key);throw err}))
   await requests.get(h.key)
@@ -21,7 +23,7 @@ for(const [pos,name] of Object.entries(layout.events)){
   $('show'+pos).parentElement.lastChild.textContent=' '+name
 }
 const aliases={blink:'Blink Dagger',black_king_bar:'Black King Bar · BKB',greater_crit:'Daedalus',lesser_crit:'Crystalys',ultimate_scepter:"Aghanim’s Scepter",rapier:'Divine Rapier',sheepstick:'Scythe of Vyse',buriza:'Daedalus',ancient_janggo:'Drum of Endurance',heart:'Heart of Tarrasque',sobi_mask:"Sage’s Mask",lifesteal:'Morbid Mask',travel_boots:'Boots of Travel',cyclone:"Eul’s Scepter",skadi:'Eye of Skadi'}
-for(const h of heroes)Object.assign(aliases,h.faces)
+for(const h of heroes)for(const [id,label] of Object.entries(h.faces||{}))aliases[id]=t(label)
 const title=id=>aliases[id]||id.replace('spell:'+(owners.get(id)?.key||'')+'_','').replace(/^spell:/,'').replaceAll('_',' ').replace(/\b\w/g,c=>c.toUpperCase())
 const cursors=await (await fetch('/cursors')).json()
 const cursorIds=Object.keys(cursors)
@@ -36,13 +38,13 @@ for(const [id,{n,rgba}] of Object.entries(cursors)){
   gallery[id]=c.toDataURL()
 }
 for(const [id,name] of Object.entries({
- default:'Основний',default_enemy:'Ворог',default_team:'Союзник',attack_default:'Атака',
- attack_enemy:'Атака ворога',attack_team:'Атака союзника',attack_illegal:'Атака недоступна',
- buy:'Купівля',cannot_buy:'Купівля недоступна',coach:'Тренер',db_default:'Меню',
- db_default_highlight:'Підсвічення меню',db_ibeam:'Поле вводу',hand_closed:'Захоплення',
- hand_open:'Долоня',item_drop:'Викинути предмет',learn_ability:'Вивчити здібність',
- move:'Рух',spell_default:'Здібність',spell_enemy:'Здібність на ворога',spell_team:'Здібність на союзника',
- spell_illegal:'Недоступна ціль',spell_walkto:'Рух до цілі'
+ default:t('Основний'),default_enemy:t('Ворог'),default_team:t('Союзник'),attack_default:t('Атака'),
+ attack_enemy:t('Атака ворога'),attack_team:t('Атака союзника'),attack_illegal:t('Атака недоступна'),
+ buy:t('Купівля'),cannot_buy:t('Купівля недоступна'),coach:t('Тренер'),db_default:t('Меню'),
+ db_default_highlight:t('Підсвічення меню'),db_ibeam:t('Поле вводу'),hand_closed:t('Захоплення'),
+ hand_open:t('Долоня'),item_drop:t('Викинути предмет'),learn_ability:t('Вивчити здібність'),
+ move:t('Рух'),spell_default:t('Здібність'),spell_enemy:t('Здібність на ворога'),spell_team:t('Здібність на союзника'),
+ spell_illegal:t('Недоступна ціль'),spell_walkto:t('Рух до цілі')
 }))aliases['cursor_'+id]=name
 function hotPoint(){
   return ['hotX','hotY'].map(k=>Math.max(0,Math.min(Number($(k).max),Math.round(+$(k).value||0))))
@@ -80,16 +82,16 @@ $('cursorDownload').onclick=async()=>{
         out[size]=btoa(String.fromCharCode(...ctx.getImageData(0,0,size,size).data))
       }
     }
-    if(!Object.keys(body).length)throw Error('Спочатку збережи курсор.')
+    if(!Object.keys(body).length)throw Error(t('Спочатку збережи курсор.'))
     const r=await fetch('/cursors',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
-    if(!r.ok)throw Error(await r.text())
+    if(!r.ok)throw Error(fromServer(await r.text()))
     const a=document.createElement('a')
     a.href=URL.createObjectURL(await r.blob());a.download='DotaCraft-Cursors.zip';a.click()
     setTimeout(()=>URL.revokeObjectURL(a.href),60000)
-    $('status').textContent='ZIP готовий · курсорів '+Object.keys(body).length
+    $('status').textContent=t('ZIP готовий · курсорів: {n}',{n:Object.keys(body).length})
   }catch(e){$('status').textContent=e.message}
 }
-$('cursorCount').textContent=cursorIds.length+' курсори · окремий ZIP'
+$('cursorCount').textContent=t('Курсорів: {n} · окремий ZIP',{n:cursorIds.length})
 $('openCursors').disabled=!cursorIds.length
 $('openCursors').onclick=()=>openEditor(null,true)
 cover('cursorCover',['cursor_attack_enemy','cursor_default','cursor_spell_default'].filter(isCursor))
@@ -142,15 +144,15 @@ $('uploadMovie').onclick=()=>$('movieFile').click()
 $('movieFile').onchange=async e=>{
   const file=e.target.files[0];e.target.value=''
   if(!file)return
-  if(file.size>200*1024*1024){$('wallStatus').textContent='Файл більший за 200 МіБ';return}
+  if(file.size>200*1024*1024){$('wallStatus').textContent=t('Файл більший за 200 МіБ');return}
   const ticket=++wallRequest
   conversion?.abort()
   conversion=new AbortController()
   $('saveMenu').disabled=true
-  $('wallStatus').textContent='Підготовка WebM без звуку…'
+  $('wallStatus').textContent=t('Підготовка WebM без звуку…')
   try{
     const r=await fetch('/transcode',{method:'POST',body:file,signal:conversion.signal})
-    if(!r.ok)throw Error(await r.text())
+    if(!r.ok)throw Error(fromServer(await r.text()))
     const blob=await r.blob()
     const data=await new Promise((resolve,reject)=>{
       const reader=new FileReader()
@@ -162,22 +164,25 @@ $('movieFile').onchange=async e=>{
     await showWall('')
     playWall(data)
     wallName=file.name+' · WebM · '+(blob.size/1048576).toFixed(1)+' МіБ'
-    $('wallStatus').textContent=wallName
+    $('wallStatus').textContent=wallText()
   }catch(e){if(ticket===wallRequest)$('wallStatus').textContent=e.message}
   finally{if(ticket===wallRequest)$('saveMenu').disabled=false}
 }
 
 let wallName='',wallRequest=0
+// Назва фону зберігається українською, тому її службові частини перекладаються під час показу.
+const wallText=()=>wallName.split(' · ').map(s=>s.endsWith(' МіБ')?t('{n} МіБ',{n:s.slice(0,-4)}):t(s)).join(' · ')
+const layerText=name=>/^Шар \d+$/.test(name)?t('Шар {n}',{n:name.slice(4)}):name
 async function movieStill(id){
   const response=await fetch('/movie/'+id)
-  if(!response.ok)throw Error('Відео відсутнє')
+  if(!response.ok)throw Error(t('Відео відсутнє'))
   const url=URL.createObjectURL(await response.blob()),v=document.createElement('video')
   v.muted=true;v.preload='auto'
   try{
     await new Promise((resolve,reject)=>{
-      const timer=setTimeout(()=>reject(Error('Тайм-аут')),8000)
+      const timer=setTimeout(()=>reject(Error(t('Тайм-аут'))),8000)
       v.onloadeddata=()=>{clearTimeout(timer);resolve()}
-      v.onerror=()=>{clearTimeout(timer);reject(Error('Формат відео'))}
+      v.onerror=()=>{clearTimeout(timer);reject(Error(t('Формат відео')))}
       v.src=url
     })
     const c=document.createElement('canvas')
@@ -190,7 +195,7 @@ async function movieStill(id){
 async function useBackground(entry){
   const ticket=++wallRequest
   $('saveMenu').disabled=true
-  $('wallStatus').textContent='Завантаження · '+entry.name
+  $('wallStatus').textContent=t('Завантаження · {name}',{name:entry.name})
   try{
     let src,kind='прев’ю'
     if(entry.original){
@@ -204,10 +209,10 @@ async function useBackground(entry){
     if(ticket!==wallRequest)return
     await showWall(src)
     wallName=entry.name+' · '+kind+(entry.author?' · '+entry.author:'')
-    $('wallStatus').textContent=wallName
+    $('wallStatus').textContent=wallText()
     $('wallLibrary').open=false
     $('homeDialog').scrollTop=0
-  }catch{if(ticket===wallRequest)$('wallStatus').textContent='Не вдалося прочитати фон. Вибери інший.'}
+  }catch{if(ticket===wallRequest)$('wallStatus').textContent=t('Не вдалося прочитати фон. Вибери інший.')}
   finally{if(ticket===wallRequest)$('saveMenu').disabled=false}
 }
 function wallTiles(){
@@ -226,7 +231,7 @@ function wallTiles(){
   }))
   if(!matches.length){
     const msg=document.createElement('p')
-    msg.textContent=layout.backgrounds.length?'Нічого не знайдено':'Відкрий каталог фонів у Dota 2 Mod Manager і перезапусти DotaCraft.'
+    msg.textContent=layout.backgrounds.length?t('Нічого не знайдено'):t('Відкрий каталог фонів у Dota 2 Mod Manager і перезапусти DotaCraft.')
     $('wallGrid').append(msg)
   }
 }
@@ -255,14 +260,14 @@ $('home').onclick=async()=>{
   $('wallSearch').value=''
   $('wallCount').textContent='· '+layout.backgrounds.length
   wallName=menu.wallName||''
-  $('wallStatus').textContent=wallName||'Вибери готовий фон або власне фото'
+  $('wallStatus').textContent=wallText()||t('Вибери готовий фон або власне фото')
   $('showTop').checked=!menu.hideTop
   $('showBottom').checked=!menu.hideBottom
   banners()
   await showWall(menu.photo?'data:image/png;base64,'+menu.photo:'')
   $('homeDialog').showModal();if(menu.movie)playWall(menu.movie)
 }
-$('defaultWall').onclick=()=>{wallRequest++;wallName='';$('saveMenu').disabled=false;$('wallStatus').textContent='Стандартний фон';showWall('')}
+$('defaultWall').onclick=()=>{wallRequest++;wallName='';$('saveMenu').disabled=false;$('wallStatus').textContent=t('Стандартний фон');showWall('')}
 $('uploadWall').onclick=()=>$('wallFile').click()
 $('wallFile').onchange=async e=>{
   const file=e.target.files[0];if(!file)return
@@ -273,16 +278,16 @@ $('wallFile').onchange=async e=>{
     const src=await fitImage(file,1920,1080,true)
     if(ticket!==wallRequest)return
     wallName='Власне фото';await showWall(src)
-    $('wallStatus').textContent='Фото готове · 1920 × 1080'
-  }catch{$('wallStatus').textContent='Не вдалося прочитати фото'}
+    $('wallStatus').textContent=t('Фото готове · 1920 × 1080')
+  }catch{$('wallStatus').textContent=t('Не вдалося прочитати фото')}
   finally{$('saveMenu').disabled=false}
 }
 $('saveMenu').onclick=async()=>{
   const next={wallName,movie:movieData,photo:wallPhoto.split(',')[1]||'',hideTop:!$('showTop').checked,hideBottom:!$('showBottom').checked}
-  try{await storage('menu',next)}catch{$('wallStatus').textContent='Не вдалося зберегти меню';return}
+  try{await storage('menu',next)}catch{$('wallStatus').textContent=t('Не вдалося зберегти меню');return}
   menu=next
   $('homeDialog').close();grid()
-  projectStatus(menuActive()?'Меню додано до мода':'Відновлено стандартне меню')
+  projectStatus(menuActive()?t('Меню додано до мода'):t('Відновлено стандартне меню'))
 }
 $('shop').onclick=async()=>{
   const draft=settings(),idAtOpen=current
@@ -299,7 +304,7 @@ $('shop').onclick=async()=>{
   const buttons=new Map(ids.map((id,i)=>[id,cells[i]]))
   $('shopGrid').replaceChildren(...layout.sections.flatMap(([label,keys])=>{
     const heading=document.createElement('small')
-    heading.textContent=label
+    heading.textContent=t(label)
     heading.style.cssText='grid-column:1/-1;margin:9px 0 2px;color:#d5bd8a;text-transform:uppercase;letter-spacing:1px'
     return [heading,...keys.map(key=>buttons.get(key))]
   }))
@@ -364,7 +369,7 @@ function remember(){
 function syncLayers(){
   const selected=layers[active]
   layer=selected.pixels
-  $('layerList').replaceChildren(...layers.map((v,i)=>new Option((v.visible?'':'◌ ')+v.name,i)).reverse())
+  $('layerList').replaceChildren(...layers.map((v,i)=>new Option((v.visible?'':'◌ ')+layerText(v.name),i)).reverse())
   $('layerList').value=active
   $('visibleLayer').checked=selected.visible
   $('opacity').value=selected.opacity
@@ -398,8 +403,8 @@ $('iconFile').onchange=async e=>{
     base=url;autoTint=false;tint='color';setEffects()
     $('strength').value=0;$('light').value=100
     syncLayers();render()
-    $('status').textContent='PNG замінив основу. Збережи іконку для експорту.'
-  }catch{$('status').textContent='Не вдалося прочитати PNG'}
+    $('status').textContent=t('PNG замінив основу. Збережи іконку для експорту.')
+  }catch{$('status').textContent=t('Не вдалося прочитати PNG')}
 }
 $('restoreIcon').onclick=()=>{base='';syncLayers();render()}
 $('tolerance').oninput=e=>$('tolText').textContent=e.target.value
@@ -467,7 +472,7 @@ let layer={},drawing=false,tool='pen',scale=6,stroke=null,autoTint=true
 const past=[],future=[],board=$('board'),preview=$('preview')
 let tint='color',beforeAll=null
 const settings=()=>[...values(),{},tint,{base,layers,active,fx:effects(),hot:isCursor(current)?hotPoint():undefined}]
-$('applyAll').textContent='Застосувати до всіх іконок ('+ids.length+')'
+$('applyAll').textContent=t('Застосувати до всіх іконок ({n})',{n:ids.length})
 for(const btn of document.querySelectorAll('#tones button'))btn.onclick=()=>{
   if(tint===btn.dataset.tone)return
   tint=btn.dataset.tone
@@ -512,7 +517,7 @@ function chooseTool(next){
   tool=next
   $('brushTools').hidden=!['pen','erase'].includes(tool)
   $('rangeTools').hidden=!['fill','replace'].includes(tool)
-  $('rangeHelp').textContent=tool==='fill'?'Натисни на суміжну область':'Натисни на колір для заміни по всій іконці'
+  $('rangeHelp').textContent=tool==='fill'?t('Натисни на суміжну область'):t('Натисни на колір для заміни по всій іконці')
   for(const id of ['pen','pick','erase','fill','replace'])$(id).classList.toggle('active',tool===id)
 }
 for(const id of ['pen','pick','erase','fill','replace'])$(id).onclick=()=>chooseTool(id)
@@ -582,7 +587,7 @@ board.onpointerdown=e=>{
     $('ink').value='#'+Array.from(data.slice(0,3),v=>v.toString(16).padStart(2,'0')).join('')
     chooseTool('pen');return
   }
-  if(!layers[active].visible){$('status').textContent='Увімкни видимість шару для малювання';return}
+  if(!layers[active].visible){$('status').textContent=t('Увімкни видимість шару для малювання');return}
   remember()
   if(tool==='fill'||tool==='replace'){colorArea(x,y,tool==='fill');render();return}
   board.setPointerCapture(e.pointerId)
@@ -597,7 +602,7 @@ function render(){
     btn.classList.toggle('active',btn.dataset.tone===tint)
     btn.setAttribute('aria-pressed',String(btn.dataset.tone===tint))
   }
-  $('hint').textContent=tint==='white'||tint==='black'?'За сили 100% і яскравості 100% колір буде суцільним.':''
+  $('hint').textContent=tint==='white'||tint==='black'?t('За сили 100% і яскравості 100% колір буде суцільним.'):''
   document.querySelectorAll('output').forEach((o,i)=>o.value=controls[i].value+(i?'%':'°'))
   if($('original').naturalWidth)paint($('original'),preview,settings())
   refreshBoard();cursorPreview()
@@ -629,7 +634,7 @@ function select(id,restore=true){
   controls.forEach((el,i)=>el.value=(data||[168,drawing?0:85,100])[i])
   opened=JSON.stringify(settings())
   $('remove').hidden=!saved[id]
-  $('save').textContent=cursorMode?'Зберегти курсор':saved[id]?'Оновити в моді':'Додати до мода'
+  $('save').textContent=cursorMode?t('Зберегти курсор'):saved[id]?t('Оновити в моді'):t('Додати до мода')
   document.querySelector('.selected')?.classList.remove('selected')
   $(id+'-tile')?.classList.add('selected')
   render()
@@ -649,7 +654,7 @@ function grid(){
   const q=$('search').value.trim().toLowerCase()
   const matches=[...new Set([...first,...ids])].filter(id=>ids.includes(id)&&(!only||saved[id])&&(title(id)+' '+id.replaceAll('_',' ')).toLowerCase().includes(q))
   $('count').textContent=matches.length
-  $('filter').textContent='У моді · '+ids.filter(id=>saved[id]).length
+  $('filter').textContent=t('У моді · {n}',{n:ids.filter(id=>saved[id]).length})
   $('filter').classList.toggle('active',only)
   $('build').disabled=busy||(!voice.count()&&!menuActive()&&!iconCount())
   $('home').classList.toggle('active',menuActive())
@@ -672,7 +677,7 @@ function grid(){
     }
     return b
   }))
-  if(!matches.length)$('grid').textContent=only?'Немає доданих предметів за цим запитом':'Нічого не знайдено'
+  if(!matches.length)$('grid').textContent=only?t('Немає доданих предметів за цим запитом'):t('Нічого не знайдено')
 }
 $('search').oninput=grid
 $('filter').onclick=()=>{only=!only;grid()}
@@ -681,9 +686,9 @@ $('reset').onclick=()=>{
   else{autoTint=false;tint='color';setEffects();controls.forEach((el,i)=>el.value=[168,0,100][i])}
   render()
 }
-async function update(next,message='Збережено в браузері',undo=null){
+async function update(next,message=t('Збережено в браузері'),undo=null){
   try{await storage('items',{...parked,...next})}catch(e){
-    $('status').textContent=e.name==='QuotaExceededError'?'Не вдалося зберегти. Перевір вільне місце у браузері.':'Не вдалося зберегти. '+e.message
+    $('status').textContent=e.name==='QuotaExceededError'?t('Не вдалося зберегти. Перевір вільне місце у браузері.'):t('Не вдалося зберегти.')+' '+e.message
     return
   }
   for(const id of drafts.keys())if(saved[id]!==next[id])drafts.delete(id)
@@ -704,14 +709,14 @@ $('applyAll').onclick=()=>{
     const previous=id===current?structuredClone(settings()):saved[id]
     next[id]=[...values(),previous?.[3]||{},tint,{...previous?.[5],fx:effects()}]
   }
-  update(next,'Збережено іконок у розділі · '+ids.length+'. Малюнки залишено на своїх іконках.',saved)
+  update(next,t('Збережено іконок у розділі: {n}. Малюнки залишено на своїх іконках.',{n:ids.length}),saved)
 }
 $('undoAll').onclick=()=>{
-  if(beforeAll)update(beforeAll,'Попередній склад мода відновлено')
+  if(beforeAll)update(beforeAll,t('Попередній склад мода відновлено'))
 }
 $('build').onclick=async()=>{
   busy=$('build').disabled=true
-  projectStatus('Компіляція текстур…')
+  projectStatus(t('Компіляція текстур…'))
   try{
     const body=menuActive()?{$menu:menu}:{}
     if(voice.count())body.$voices=await voice.export()
@@ -724,19 +729,19 @@ $('build').onclick=async()=>{
       body[id]=canvas.toDataURL().split(',')[1]
     }
     const res=await fetch('/build',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
-    if(!res.ok)throw Error(await res.text())
+    if(!res.ok)throw Error(fromServer(await res.text()))
     const a=document.createElement('a')
     a.href=URL.createObjectURL(await res.blob())
     a.download='DotaCraft.vpk';a.click()
     setTimeout(()=>URL.revokeObjectURL(a.href),60000)
-    projectStatus('DotaCraft.vpk готовий · іконок '+Object.keys(body).filter(k=>!k.startsWith('$')).length+(body.$voices?' · звуків '+body.$voices.reduce((n,v)=>n+v.ids.length,0):'')+(body.$menu?' · меню':''))
-  }catch(e){projectStatus('Помилка збірки — '+e.message)}
+    projectStatus([t('DotaCraft.vpk готовий'),t('іконки {n}',{n:Object.keys(body).filter(k=>!k.startsWith('$')).length}),body.$voices&&t('звуки {n}',{n:body.$voices.reduce((n,v)=>n+v.ids.length,0)}),body.$menu&&t('меню')].filter(Boolean).join(' · '))
+  }catch(e){projectStatus(t('Помилка збірки — {message}',{message:e.message}))}
   finally{busy=false;$('build').disabled=!voice.count()&&!menuActive()&&!iconCount()}
 }
 function projectStatus(message){
   const count=iconCount()
   const skills=Object.keys(saved).filter(id=>owners.has(id)).length
-  $('startStatus').textContent=message||('У моді · предмети '+(count-skills)+' · іконки героїв '+skills+' · звуки '+voice.count()+' · курсори в ZIP '+cursorIds.filter(k=>saved[k]).length+(menuActive()?' · меню':''))
+  $('startStatus').textContent=message||t('У моді · предмети {items} · іконки героїв {skills} · звуки {sounds} · курсори в ZIP {cursors}',{items:count-skills,skills,sounds:voice.count(),cursors:cursorIds.filter(k=>saved[k]).length})+(menuActive()?' · '+t('меню'):'')
   if(message){$('characterStatus').textContent=message;$('status').textContent=message;if(!$('voiceStudio').hidden)voice.status(message)}
   $('build').disabled=busy||(!count&&!menuActive()&&!voice.count())
   $('landscape').classList.toggle('photo',!!menu.photo)
@@ -775,7 +780,7 @@ function customize(h){
   $('characterBar').hidden=false
   $('characterName').textContent=h.name
   $('face').src=portraits[h.key]
-  $('back').title='Назад до героїв'
+  $('back').title=t('Назад до героїв')
   $('tabPortrait').disabled=!Object.keys(h.faces||{}).length
   $('openVoice').disabled=!voice.has(h)
   $('tabSfx').disabled=!voice.has(h,true)
@@ -811,7 +816,7 @@ async function openEditor(nextHero,asCursor=false,asFace=false){
   keepDraft()
   if(current)remembered.set(editorKey(),current)
   $('heroPicker').hidden=true
-  $('back').title=nextHero?'Назад до героїв':'Назад до головного меню'
+  $('back').title=nextHero?t('Назад до героїв'):t('Назад до головного меню')
   faceMode=asFace
   $('editor').classList.toggle('faces',faceMode)
   hero=nextHero
@@ -827,15 +832,15 @@ async function openEditor(nextHero,asCursor=false,asFace=false){
   $('editor').classList.toggle('skills',!!hero)
   $('heroPanel').hidden=true
   $('shop').hidden=!!hero||cursorMode
-  $('heroInfo').textContent=hero?hero.name+' · '+hero.keys.length+' іконок':''
-  $('sectionTitle').textContent=cursorMode?'Курсори':faceMode?'Портрети':hero?'Здібності':'Магазин'
+  $('heroInfo').textContent=hero?hero.name+' · '+t('іконки {n}',{n:hero.keys.length}):''
+  $('sectionTitle').textContent=cursorMode?t('Курсори'):faceMode?t('Портрети'):hero?t('Здібності'):t('Магазин')
   $('search').value=''
-  $('search').placeholder=cursorMode?'Пошук курсора…':faceMode?'Пошук портрета…':hero?'Пошук здібності…':'Пошук предмета…'
-  $('applyAll').textContent=faceMode?'Тонувати всі портрети героя':hero?'Застосувати до всіх здібностей · '+hero.name:'Застосувати до всіх іконок ('+ids.length+')'
+  $('search').placeholder=cursorMode?t('Пошук курсора…'):faceMode?t('Пошук портрета…'):hero?t('Пошук здібності…'):t('Пошук предмета…')
+  $('applyAll').textContent=faceMode?t('Тонувати всі портрети героя'):hero?t('Застосувати до всіх здібностей · {name}',{name:hero.name}):t('Застосувати до всіх іконок ({n})',{n:ids.length})
   beforeAll=null;$('undoAll').hidden=true
   const target=remembered.get(editorKey())||ids.find(id=>saved[id])||(cursorMode?(cursors.cursor_default?'cursor_default':ids[0]):hero?ids[0]:'blink')
   select(target,false);grid()
-  $('status').textContent=cursorMode?'Збережи курсор перед експортом ZIP':'Збережи зміни, щоб додати їх до VPK'
+  $('status').textContent=cursorMode?t('Збережи курсор перед експортом ZIP'):t('Збережи зміни, щоб додати їх до VPK')
   $('grid').scrollTop=0
   window.scrollTo(0,0)
 }
@@ -847,7 +852,7 @@ function heroOptions(){
   const matches=heroes.filter(h=>(!onlyHeroes||heroMarked(h))&&[h.name,h.key,h.name.split(/[ -]+/).map(w=>w[0]).join('')].some(n=>normalize(n).includes(q)))
 
   $('heroCount').textContent=matches.length
-  $('myHeroes').textContent='У моді · '+heroes.filter(heroMarked).length
+  $('myHeroes').textContent=t('У моді · {n}',{n:heroes.filter(heroMarked).length})
   $('myHeroes').classList.toggle('active',onlyHeroes)
   $('heroGrid').replaceChildren(...matches.map(h=>{
     const button=document.createElement('button'),img=new Image(),label=document.createElement('span')
@@ -864,7 +869,7 @@ function heroOptions(){
   }))
   if(!matches.length){
     const msg=document.createElement('p')
-    msg.textContent=onlyHeroes?'Немає збережених героїв за цим запитом':'Героя не знайдено'
+    msg.textContent=onlyHeroes?t('Немає збережених героїв за цим запитом'):t('Героя не знайдено')
     $('heroGrid').append(msg)
   }
 }
@@ -876,9 +881,9 @@ async function pickHero(){
   if(current)remembered.set(editorKey(),current)
   current=null
   $('editor').hidden=$('start').hidden=$('shop').hidden=true
-  $('pickerTitle').textContent='Кастомізація персонажа · вибери героя'
+  $('pickerTitle').textContent=t('Кастомізація персонажа · вибери героя')
   $('heroPicker').hidden=$('back').hidden=false
-  $('back').title='Назад до головного меню'
+  $('back').title=t('Назад до головного меню')
   heroOptions()
   $('heroGrid').scrollTop=scrollHeroes
   window.scrollTo(0,0)
@@ -898,8 +903,8 @@ function cover(id,keys){
     const img=new Image();img.alt='';img.src=gallery[key];return img
   }))
 }
-$('itemCount').textContent=items.length+' іконок · перегляд магазину'
-$('skillCount').textContent=heroes.length+' героїв · іконки, портрети, озвучення та звуки'
+$('itemCount').textContent=t('{n} іконок · перегляд магазину',{n:items.length})
+$('skillCount').textContent=t('{n} героїв · іконки, портрети, озвучення та звуки',{n:heroes.length})
 cover('itemCover',['blink','rapier','butterfly'])
 projectStatus()
 if(heroes.length){
@@ -909,11 +914,22 @@ if(heroes.length){
   }
 }else{
   $('openSkills').disabled=true
-  $('skillCount').textContent=layout.skillError
+  $('skillCount').textContent=t(layout.skillError)
 }
 
+const unsaved=()=>{keepDraft();return drafts.size+(voice.unsaved()?1:0)}
+const mayLeave=()=>{
+  const n=unsaved()
+  return !n||confirm(t('Незбережених чернеток: {n}. Якщо продовжити, вони зникнуть. Продовжити?',{n}))
+}
+$('language').value=lang
+$('language').onchange=()=>{
+  if(!busy&&mayLeave())setLanguage($('language').value)
+  else $('language').value=lang
+}
+$('language').disabled=false
 await projectsDialog(projects,{
-  unsaved(){keepDraft();return drafts.size+(voice.unsaved()?1:0)},
+  unsaved,mayLeave,
   busy:()=>busy,
   checkImage:async src=>{const img=new Image();img.src=src;await img.decode()}
 })

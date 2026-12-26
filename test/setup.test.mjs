@@ -54,12 +54,12 @@ describe('встановлювач',{skip:!windows&&'лише Windows',concurren
     const tools=Object.fromEntries(['node','vrf','ffmpeg'].map(id=>[id,{title:id,version:'1',megabytes:1,url:origin+'/'+name+'/'+id,sha256:hash,exe:'bin/tool.exe'}]))
     change(tools)
     fs.writeFileSync(path.join(project,'tools.json'),JSON.stringify(tools))
-    const env={SystemRoot:process.env.SystemRoot,TEMP:process.env.TEMP,TMP:process.env.TMP,PATHEXT:process.env.PATHEXT,PATH:system,
+    const env={SystemRoot:process.env.SystemRoot,TEMP:process.env.TEMP,TMP:process.env.TMP,PATHEXT:process.env.PATHEXT,PATH:system,DOTACRAFT_LANG:'uk',
       APPDATA:path.join(base,'Roaming'),LOCALAPPDATA:path.join(base,'Local')}
     const run=()=>new Promise(resolve=>execFile(path.join(system,'WindowsPowerShell/v1.0/powershell.exe'),
       ['-NoProfile','-ExecutionPolicy','Bypass','-File',path.join(project,'setup.ps1'),'-NoStart','-SteamPath',steam],
       {env,windowsHide:true},(err,stdout,stderr)=>resolve({code:err?err.code:0,out:stdout+stderr})))
-    return {run,project,game,steam,tools:path.join(base,'Local/DotaCraft/tools'),asked:()=>requests.filter(u=>u.startsWith('/'+name+'/')).length}
+    return {run,env,project,game,steam,tools:path.join(base,'Local/DotaCraft/tools'),asked:()=>requests.filter(u=>u.startsWith('/'+name+'/')).length}
   }
 
   test('завантажує все, а вдруге нічого не качає',async()=>{
@@ -108,5 +108,9 @@ describe('встановлювач',{skip:!windows&&'лише Windows',concurren
     assert.equal(r.code,1)
     assert.match(r.out,/Не знайдено Dota 2/)
     assert.equal(s.asked(),0)
+    s.env.DOTACRAFT_LANG='en'
+    assert.match((await s.run()).out,/Dota 2 was not found/)
+    s.env.DOTACRAFT_LANG='ru'
+    assert.match((await s.run()).out,/Dota 2 не найдена/)
   })
 })

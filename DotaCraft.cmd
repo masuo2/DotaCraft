@@ -3,6 +3,7 @@ chcp 65001 >nul
 cd /d "%~dp0"
 if not exist "setup.ps1" (
   echo Спочатку розпакуй увесь архів, а потім запусти DotaCraft.cmd з розпакованої папки.
+  echo Unzip the whole archive first, then run DotaCraft.cmd from the unzipped folder.
   pause
   exit /b 1
 )

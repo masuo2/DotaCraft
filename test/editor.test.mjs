@@ -206,6 +206,47 @@ describe('редактор',{skip:missing,concurrency:true,timeout:240000},()=>{
     assert.deepEqual(p.errors,[])
   })
 
+  test('мова перемикається всюди, а правки лишаються',async()=>{
+    const p=await page('language')
+    const visible=()=>p.run(`(()=>{
+      const out=[],walk=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT)
+      for(let n;n=walk.nextNode();)if(!n.parentElement.closest('script,style,#language,.project input'))out.push(n.data)
+      for(const e of document.querySelectorAll('body *'))for(const a of ['title','aria-label','placeholder','alt'])if(e.id!=='language'&&e.getAttribute(a))out.push(e.getAttribute(a))
+      return out.filter(s=>/[а-яіїєґ]/i.test(s))
+    })()`)
+    const change=async code=>{
+      await p.run("window.beforeMove=true;window.confirm=()=>true;(s=>{s.value='"+code+"';s.dispatchEvent(new Event('change'))})(document.querySelector('#language'))")
+      await p.see("!window.beforeMove&&document.querySelector('#projects')?.disabled===false&&document.documentElement.lang==='"+code+"'")
+    }
+    await p.click('openItems');await p.click('rapier-tile')
+    await p.click('pixels');await p.click('addLayer')
+    await p.click('save');await p.see("document.querySelector('#save').textContent==='Оновити в моді'")
+    // Чернетка: відмова в попередженні не змінює мову.
+    await p.run("window.confirm=()=>false;document.querySelector('#hue').value=300;document.querySelector('#hue').dispatchEvent(new Event('input'));(s=>{s.value='en';s.dispatchEvent(new Event('change'))})(document.querySelector('#language'))")
+    assert.equal(await p.run("document.querySelector('#language').value+document.documentElement.lang"),'ukuk')
+    for(const [code,items,layer] of [['en','items 1','Layer 2'],['ru','предметы 1','Слой 2']]){
+      await change(code)
+      assert.ok((await p.run("document.querySelector('#startStatus').textContent")).includes(items))
+      const texts=[...await visible()]
+      await p.click('openItems');await p.click('rapier-tile');await p.click('pixels')
+      assert.ok((await p.run("document.querySelector('#layerList').textContent")).includes(layer))
+      texts.push(...await visible())
+      await p.click('shop');texts.push(...await visible());await p.run("document.querySelector('#shopDialog').close()")
+      await p.click('back');await p.click('openCursors');texts.push(...await visible())
+      await p.click('back');await p.click('home');texts.push(...await visible());await p.run("document.querySelector('#homeDialog').close()")
+      await p.click('projects');await p.see("document.querySelectorAll('.project').length===1");texts.push(...await visible());await p.run("document.querySelector('#projectsDialog').close()")
+      await p.click('openSkills');await p.click('hero-axe');await p.click('tabPortrait')
+      await p.see("document.querySelectorAll('#grid button').length===3");texts.push(...await visible())
+      for(const tab of ['openVoice','tabSfx']){await p.click(tab);texts.push(...await visible())}
+      // Назва проєкту — дані користувача, її не перекладаємо.
+      const left=[...new Set(texts)].filter(s=>!s.includes('Мій мод')&&(code==='en'||/[іїєґ]/i.test(s)))
+      assert.deepEqual(left,[],code)
+    }
+    await change('uk')
+    assert.ok((await p.run("document.querySelector('#startStatus').textContent")).includes('предмети 1'))
+    assert.deepEqual(p.errors,[])
+  })
+
   test('GIF і MP4 стають фоном меню',{skip:noVideo},async()=>{
     const p=await page('movie')
     await p.click('home')

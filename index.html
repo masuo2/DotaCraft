@@ -40,6 +40,7 @@ article.drawing h1{font-size:22px;margin-bottom:10px}
 #hint:empty{display:none}#hint{display:block;margin:6px 0}
 header{flex-wrap:wrap;gap:8px}header .tools{margin:0}
 dialog{color:inherit;width:min(960px,95vw);padding:24px;border-radius:16px;border:1px solid #3d4c60;background:#101820;max-height:94vh}
+#language{font:inherit;font-size:14px;color:inherit;background:#191f29;border:1px solid var(--line);border-radius:9px;padding:8px 10px}#language:hover{border-color:var(--mint)}header .tools #build{padding:10px 15px;font-size:15px}
 #projects{max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #projectsDialog{width:min(720px,95vw)}#projectsDialog.working{cursor:progress}#projectsDialog.working button{pointer-events:none;opacity:.6}
 .project{border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:10px 0}.project.active{border-color:var(--mint);color:inherit}
@@ -160,7 +161,7 @@ select{background:#1c2734;color:inherit;padding:7px;border-radius:6px;max-width:
 .faces .tile span{min-height:48px}
 @media(max-width:760px){#sections{grid-template-columns:1fr}.characterHead img{width:75px}#characterTabs button{padding:8px}}
 </style>
-<header><div class="tools"><button hidden id="back" title="Назад до головного меню" aria-label="Назад">←</button><b>◈ Dota<em>Craft</em>　<small>Dota 2</small></b><button id="projects" title="Мої проєкти" disabled><span id="projectName">Мої проєкти</span> ▾</button></div><button hidden id="shop">Перегляд магазину</button><button id="build" disabled>Зібрати VPK</button></header>
+<header><div class="tools"><button hidden id="back" title="Назад до головного меню" aria-label="Назад">←</button><b>◈ Dota<em>Craft</em>　<small>Dota 2</small></b><button id="projects" title="Мої проєкти" disabled><span id="projectName">Мої проєкти</span> ▾</button></div><button hidden id="shop">Перегляд магазину</button><div class="tools"><select id="language" aria-label="Мова · Language · Язык" disabled><option value="uk" lang="uk">Українська</option><option value="en" lang="en">English</option><option value="ru" lang="ru">Русский</option></select><button id="build" disabled>Зібрати VPK</button></div></header>
 <section id="start">
 <small>МАЙСТЕРНЯ DOTA 2</small><h1>Що редагуємо?</h1>
 <div id="sections">
