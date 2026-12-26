@@ -183,6 +183,11 @@ test('майстерня пише моделі, які можна прочита
   const good={position:f([0,0,0,1,0,0,0,1,0]),normal:f([0,0,1,0,0,1,0,0,1]),uv:f([0,0,1,0,0,1]),index:Buffer.from(new Uint32Array([0,1,2]).buffer).toString('base64'),image:image.toString('base64')}
   const dmx=meshDmx({bones,bone:'hand',meshes:[readMesh(good)],materials:['materials/x.vmat']})
   assert.ok(dmx.toString('latin1').startsWith('<!-- dmx encoding binary 9 format model 22 -->\n\0'))
+  const typed='<!-- x -->{ a = resource:"m/x.vmat" b = [ 1.5, ] }'
+  assert.match(writeKv(parseKv(typed)),/a = resource:"m\/x\.vmat"/)
+  const skin={...good,joints:Buffer.from(new Uint16Array([0,1,0,0,1,0,0,0,1,0,0,0]).buffer).toString('base64'),weights:f([.5,.5,0,0,1,0,0,0,1,0,0,0])}
+  assert.ok(meshDmx({bones,names:['root','hand'],meshes:[readMesh(skin,2)],materials:['materials/x.vmat']}).length>dmx.length)
+  assert.throws(()=>readMesh(skin,1),/3D-модель/);assert.throws(()=>readMesh({...skin,weights:f([2])},2),/3D-модель/)
   assert.throws(()=>meshDmx({bones,bone:'nope',meshes:[],materials:[]}),/кістки/)
   const big=Buffer.from(image);big.writeUInt32BE(4096,16)
   for(const spoil of [{index:Buffer.from(new Uint32Array([0,1,9]).buffer).toString('base64')},{position:f([NaN,0,0,1,0,0,0,1,0])},{uv:f([0])},{image:'AAAA'},{image:big.toString('base64')}])assert.throws(()=>readMesh({...good,...spoil}),/3D-модел/)

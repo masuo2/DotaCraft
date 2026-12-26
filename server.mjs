@@ -5,7 +5,7 @@ import {announcers} from './announcer.mjs'
 import {transcode} from './movie.mjs'
 import {pack,unpack} from './vpk.mjs'
 import {modelLibrary} from './models.mjs'
-import {modelSource} from './forge.mjs'
+import {modelSource,heroSource} from './forge.mjs'
 import {iconSize,importVpk,modIcon,modSound,readBody} from './importer.mjs'
 import {cursorLibrary} from './cursors.mjs'
 import {localBackgrounds} from './backgrounds.mjs'
@@ -158,7 +158,14 @@ function compile({$menu:menu={},$voices:voices=[],$rest:rest=[],$models:parts=[]
     if(voices.length)compileVoices(voices,new Set([...voice?.allowed||[],...names.map(modSound).filter(Boolean)]),src,exe,game,files)
     if(ids.length)sources.push(css)
     const folders=[]
+    const hidden=[]
     for(const part of parts){
+      if(part.names){
+        const made=heroSource(part,part.files,{src,pak,vrf})
+        if(made.files.some(f=>files.includes(f)))throw Error('Цю деталь не можна замінити.')
+        sources.push(...made.sources);folders.push(...made.folders);files.push(...made.files);hidden.push(...made.hidden)
+        continue
+      }
       if(!replaceable?.has(part.file)||files.includes(part.file))throw Error('Цю деталь не можна замінити.')
       const {vmdl,folder}=modelSource(part,{src,pak,vrf})
       sources.push(vmdl);folders.push(folder);files.push(part.file)
@@ -167,6 +174,10 @@ function compile({$menu:menu={},$voices:voices=[],$rest:rest=[],$models:parts=[]
     files.push(...ids.map(id=>'panorama/images/'+asset(id)+'_png.vtex_c'))
     // Разом із деталлю йдуть лише її власні матеріали. Стандартні текстури вже є в грі.
     for(const folder of folders)files.push(...fs.readdirSync(path.join(out,folder)).filter(f=>/\.(vmat|vtex)_c$/.test(f)).map(f=>folder+'/'+f))
+    for(const file of hidden){
+      const folder=path.posix.dirname(file),name=path.posix.basename(file,'.vmat')
+      files.push(...fs.readdirSync(path.join(out,folder)).filter(f=>f===name+'.vmat_c'||f.startsWith(name+'_vmat_')&&f.endsWith('.vtex_c')).map(f=>folder+'/'+f))
+    }
     // Правки важливіші за однойменні файли імпортованого мода.
     for(const file of files)result.set(file,fs.readFileSync(path.join(out,file)))
     return pack([...result].sort(([a],[b])=>a<b?-1:1))
@@ -242,6 +253,11 @@ const server=createServer(async(req,res)=>{
       for await(const chunk of req){ body+=chunk; if(body.length>300000000) throw Error('Завеликий запит') }
       const data=JSON.parse(body)
       if(data.$models?.length&&!models)throw Error('3D-моделі недоступні')
+      // Склад героя сервер бере сам: із запиту приходить лише його назва.
+      for(const part of data.$models||[])if(part.names){
+        if(!Array.isArray(part.names)||part.names.length>1000||!heroes.some(h=>h.key===part.hero))throw Error('Невідомий герой')
+        part.files=await models.parts(part.hero)
+      }
       const bytes=compile(data,data.$models?.length?await models.replaceable():null)
       return res.writeHead(200,{'Content-Type':'application/octet-stream'}).end(bytes)
     }

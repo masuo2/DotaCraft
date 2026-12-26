@@ -25,7 +25,13 @@ export function createViewer({loadMod,saved,store}){
   const status=text=>$('modelStatus').textContent=text
 
   const pause=()=>{if(action&&!action.paused){action.paused=true;pauseLabel()}}
-  const work=createWorkshop({scene,camera,canvas,controls,pause,status,saved,store,load:async files=>{
+  // Нове тіло героя ставлять у початковій позі, а перевіряють у русі.
+  const still=()=>{if($('modelClip').value!==''){$('modelClip').value='';play()}}
+  const move=()=>{
+    const find=name=>clips.findIndex(c=>name.test(c.name)),i=[/^run$/i,/^run/i,/^idle$/i].map(find).find(i=>i>=0)??0
+    if(clips.length){$('modelClip').value=i;play()}
+  }
+  const work=createWorkshop({scene,camera,canvas,controls,pause,still,move,status,saved,store,load:async files=>{
     const {main,near}=choose(files)
     try{
       const part=await parse(await main.arrayBuffer(),near)
@@ -112,13 +118,14 @@ export function createViewer({loadMod,saved,store}){
     scene.add(grid)
   }
   function play(){
-    const clip=clips[Number($('modelClip').value)]
+    const chosen=$('modelClip').value,clip=chosen===''?null:clips[Number(chosen)]
     mixer?.stopAllAction();action=null
     // Без анімації кістки повертаються в початкову позу.
     model?.traverse(o=>{if(o.isSkinnedMesh)o.skeleton.pose()})
     if(clip&&mixer){action=mixer.clipAction(clip);action.reset().play()}
     $('modelPlay').disabled=!action
     pauseLabel()
+    work.motion(!!action)
   }
   function pauseLabel(){$('modelPlay').textContent=action?.paused?t('▶ Грати'):t('❚❚ Пауза')}
   function look(){
@@ -187,7 +194,7 @@ export function createViewer({loadMod,saved,store}){
   const hero=(key,name)=>open(name,async()=>{
     list=await(await get('/model/'+key)).json()
     return {buffers:await Promise.all(list.map(async(_,i)=>(await get('/model/'+key+'/'+i)).arrayBuffer()))}
-  },-2,parts=>work.open({key,name},parts.slice(1).map((p,i)=>({file:list[i+1],root:p.scene}))))
+  },-2,parts=>work.open({key,name},list[0],parts[0].scene,parts.slice(1).map((p,i)=>({file:list[i+1],root:p.scene}))))
   const fromMod=file=>open(file.split('/').pop().replace('.vmdl_c',''),async()=>({
     buffers:[await(await get('/mod-model',{method:'POST',headers:{'X-Model':file},body:await loadMod()})).arrayBuffer()]
   }),-2)

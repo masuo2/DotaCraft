@@ -9,6 +9,7 @@ const icon='data:image/png;base64,iVBORw0KGgoA'
 const clip=new Blob([wav(.2)],{type:'audio/wav'})
 const mesh={position:'AAAAAAAA',normal:'AAAAAAAA',uv:'AAAA',index:'AAAA',image:'iVBORw0KGgoA'}
 const weapon='models/heroes/axe/axe_weapon.vmdl_c'
+const whole='models/heroes/axe/axe.vmdl_c'
 const project={
   name:'Масьо',
   items:{
@@ -21,7 +22,8 @@ const project={
   menu:{wallName:'Фон',movie:'',photo:'iVBORw0KGgoA',hideTop:true,hideBottom:false},
   models:{[weapon]:{hero:'axe',name:'Axe',hide:true,
     objects:[{type:'box',color:'#ff0000',shine:.3,glow:.5,matrix:Array(16).fill(1.5)},{type:'model',name:'Меч',color:'#ffffff',shine:0,glow:0,matrix:Array(16).fill(0),data:[mesh]}],
-    build:{file:weapon,bone:'axe_1',hide:true,meshes:[{...mesh,shine:.3,glow:.5}]}}},
+    build:{file:weapon,bone:'axe_1',hide:true,meshes:[{...mesh,shine:.3,glow:.5}]}},
+    [whole]:{hero:'axe',name:'Axe',hide:false,bend:false,objects:[],build:{file:whole,hero:'axe',names:['root','head'],meshes:[{...mesh,joints:'AAAAAAAAAAA=',weights:'AAAA',shine:0,glow:0}]}}},
   recordings:{'sounds/vo/axe/a':clip,'sounds/vo/axe/b':clip}
 }
 const file=data=>new Blob([gzipSync(JSON.stringify(data))])
@@ -58,6 +60,7 @@ test('зіпсовані й небезпечні файли відхиляють
     'шлях звуку':d=>d.lines['C:/x']=0,
     'номер звуку':d=>d.lines['sounds/vo/axe/a']=5,
     'шлях 3D-деталі':d=>d.models['models/../x.vmdl_c']=d.models[weapon],
+    'кістки героя':d=>d.models[whole].build.names=[{}],
     'фігура':d=>d.models[weapon].objects[0].type='<b>',
     'матриця':d=>d.models[weapon].objects[0].matrix[3]='1',
     'текстура 3D':d=>d.models[weapon].build.meshes[0].image='AAAA',

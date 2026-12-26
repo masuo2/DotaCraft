@@ -169,6 +169,8 @@ select{background:#1c2734;color:inherit;padding:7px;border-radius:6px;max-width:
 #modelSide h2{margin:4px 0 10px;overflow-wrap:anywhere}#modelSide select,#modelSide>button,#modelSide input[type=range]{width:100%;max-width:none}#modelSide>button{margin-top:12px}#modelSide .tools{flex-wrap:wrap;margin:10px 0}#modelSide .checks{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0}#modelSide .checks label{justify-content:flex-start;gap:8px;margin:0}#modelStatus{color:var(--mint);overflow-wrap:anywhere}
 #modelSide{max-height:calc(100vh - 120px);overflow:auto;padding-right:4px;scrollbar-width:thin;scrollbar-color:#354051 transparent}#modelSide .card{border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin-bottom:12px;background:#111820}#modelSide .card>button{width:100%;margin-top:10px}#modelSide summary{cursor:pointer}#modelSide label{margin-top:10px}
 #modelSide .primary{background:var(--mint);color:#10221e;font-weight:700}#modelSide .check{justify-content:flex-start;gap:8px}#modelSide input[type=color]{width:44px;height:30px;padding:2px}
+#characterBar:not([hidden])~#modelStudio #modelStage{height:calc(100dvh - 285px);min-height:460px}#characterBar:not([hidden])~#modelStudio #modelSide{max-height:max(460px,calc(100dvh - 285px))}
+#workMode{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:12px}#workMode button{padding:10px 6px}#workMode .active{background:#1d3b37;border-color:var(--mint)}#heroBox button,#viewPanel>button{width:100%;margin-top:10px}
 #workTools[hidden]{display:none}#workTools{position:absolute;inset:12px 12px auto;display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;pointer-events:none}#workTools .bar{display:flex;flex-wrap:wrap;gap:4px;padding:5px;border:1px solid var(--line);border-radius:12px;background:#0d131bd9;backdrop-filter:blur(8px);pointer-events:auto}#workTools button{padding:7px 10px;font-size:13px;border-color:transparent;background:transparent}#workTools button:hover:enabled{background:#223040}#workTools button.active{background:#1d3b37;border-color:var(--mint)}
 .layerRow{display:flex;gap:6px;margin-top:6px}.layerRow>button:first-child{flex:1;text-align:left;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.layerRow>button.active{border-color:var(--mint);background:#1d3b37}.layerRow .eye{width:40px;padding:0}.layerRow.off>button:first-child{opacity:.5;text-decoration:line-through}
 #workProps{margin-top:12px;border-top:1px solid var(--line)}#workProps .look{display:flex;align-items:center;justify-content:space-between;margin-top:10px}#workProps .look label{margin:0;gap:10px}#workProps details{margin-top:10px}.numbers{display:grid;grid-template-columns:auto 1fr 1fr 1fr;gap:6px;align-items:center;margin-top:8px;font-size:12px}.numbers b{text-align:center}.numbers input{width:100%;min-width:0;padding:5px}
@@ -187,16 +189,28 @@ select{background:#1c2734;color:inherit;padding:7px;border-radius:6px;max-width:
 <button id="openKills"><span class="cover word">RAMPAGE!</span><strong>Серії вбивств</strong><small id="killsCount">Запис та імпорт</small></button>
 <button id="openAnnouncer"><span class="cover wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span><strong>Коментатор</strong><small id="announcerCount">Запис та імпорт</small></button>
 <button id="openCursors"><span class="cover" id="cursorCover"></span><strong>Курсори</strong><small id="cursorCount">Імпорт PNG та малювання</small></button>
-<button id="openModels"><span class="cover word">3D</span><strong>3D-моделі</strong><small id="modelCount">Герої Dota 2 та власні .glb</small></button>
 </div>
 <p id="startStatus" role="status">Завантаження каталогу…</p>
 <section id="modContents" hidden>
 <h2>Вміст імпортованого мода</h2>
 <p id="modTotal"></p>
-<div class="tools"><button id="openModIcons"></button><button id="openModSounds"></button></div>
+<div class="tools"><button id="openModIcons"></button><button id="openModSounds"></button><button id="openModModels"></button></div>
 <div id="modFiles"></div>
 <small>Моделі, ефекти, текстури й тексти тут лише для перегляду. У VPK вони ввійдуть без змін.</small>
 </section>
+</section>
+<section id="heroPicker" hidden>
+<div class="row"><h2><span id="pickerTitle">Вибери героя</span> <small id="heroCount"></small></h2><button id="myHeroes">У моді · 0</button></div>
+<input id="heroSearch" type="search" placeholder="Пошук героя, наприклад Invoker…" aria-label="Пошук героя">
+<div id="heroGrid"></div>
+</section>
+<section id="characterBar" hidden>
+<div class="characterHead"><img id="face" alt=""><div><small>КАСТОМІЗАЦІЯ ПЕРСОНАЖА</small><h2 id="characterName"></h2></div><button id="otherHero">← Герої</button></div>
+<div class="tools" id="characterTabs">
+<button id="tabIcons">Іконки здібностей</button><button id="tabPortrait">Портрети</button>
+<button id="tabModel">3D-модель</button>
+<button id="openVoice">Озвучення</button><button id="tabSfx">Звуки здібностей</button>
+</div><small id="characterStatus" role="status"></small>
 </section>
 <section id="modelStudio" hidden>
 <div id="modelStage"><canvas id="modelCanvas" aria-label="3D-модель"></canvas>
@@ -206,13 +220,14 @@ select{background:#1c2734;color:inherit;padding:7px;border-radius:6px;max-width:
 </div></div>
 <div id="modelSide">
 <div class="card"><small>3D-МАЙСТЕРНЯ</small><h2 id="modelName">3D-моделі</h2>
-<label for="modelHero">Герой Dota 2</label><select id="modelHero"></select>
 <div id="modelModBox" hidden><label for="modelMod">Модель з імпортованого мода</label><select id="modelMod"></select></div>
-<button id="importModel">Переглянути свою модель (.glb, .gltf)</button><input id="modelFile" type="file" accept=".glb,.gltf,.bin,.png,.jpg,.jpeg,.webp" multiple hidden>
-<p id="modelStatus" role="status">Вибери героя, щоб змінити його речі, або відкрий свою модель.</p></div>
+<p id="modelStatus" role="status">Вибери модель або відкрий свою.</p></div>
 <div class="card" id="workPanel" hidden>
-<label for="modelPart">Яку річ змінюємо</label><select id="modelPart"></select>
-<label class="check"><input id="hideOriginal" type="checkbox">Сховати оригінальну модель</label>
+<div id="workMode"><button id="modeHero">Замінити героя</button><button id="modeItem">Змінити річ</button></div>
+<div id="heroBox"><small>Твоя модель стане замість усього героя. Постав її так, щоб вона збіглася з напівпрозорим героєм.</small><button id="addHero" class="primary">＋ Додати свою модель</button>
+<label class="check"><input id="modelBend" type="checkbox">Гнути разом із героєм</label><button id="workTry">▶ Перевірити в русі</button></div>
+<div id="itemBox"><label for="modelPart">Яку річ змінюємо</label><select id="modelPart"></select></div>
+<label class="check"><input id="hideOriginal" type="checkbox"><span id="hideText">Сховати оригінальну модель</span></label>
 <div id="workList"></div>
 <div id="workProps">
 <div class="look"><label>Колір <input id="workColor" type="color"></label><button id="workCopy" title="Копія (Ctrl+D)">Копія</button></div>
@@ -226,20 +241,10 @@ select{background:#1c2734;color:inherit;padding:7px;border-radius:6px;max-width:
 <label for="modelSpeed">Швидкість</label><input id="modelSpeed" type="range" min="10" max="200" value="100">
 <label for="modelLight">Світло</label><input id="modelLight" type="range" min="10" max="300" value="100">
 <div class="checks"><label><input id="modelSpin" type="checkbox">Обертати</label><label><input id="modelGrid" type="checkbox" checked>Підлога</label><label><input id="modelWire" type="checkbox">Сітка моделі</label><label><input id="modelBones" type="checkbox">Кістки</label><label><input id="modelBack" type="color" value="#141b24">Тло</label></div>
-<small id="modelInfo"></small></details>
+<small id="modelInfo"></small>
+<button id="importModel">Переглянути свою модель (.glb, .gltf)</button><input id="modelFile" type="file" accept=".glb,.gltf,.bin,.png,.jpg,.jpeg,.webp" multiple hidden>
+</details>
 </div>
-</section>
-<section id="heroPicker" hidden>
-<div class="row"><h2><span id="pickerTitle">Вибери героя</span> <small id="heroCount"></small></h2><button id="myHeroes">У моді · 0</button></div>
-<input id="heroSearch" type="search" placeholder="Пошук героя, наприклад Invoker…" aria-label="Пошук героя">
-<div id="heroGrid"></div>
-</section>
-<section id="characterBar" hidden>
-<div class="characterHead"><img id="face" alt=""><div><small>КАСТОМІЗАЦІЯ ПЕРСОНАЖА</small><h2 id="characterName"></h2></div><button id="otherHero">← Герої</button></div>
-<div class="tools" id="characterTabs">
-<button id="tabIcons">Іконки здібностей</button><button id="tabPortrait">Портрети</button>
-<button id="openVoice">Озвучення</button><button id="tabSfx">Звуки здібностей</button>
-</div><small id="characterStatus" role="status"></small>
 </section>
 <section id="announcerBar" hidden>
 <h2 id="packTitle"></h2><small id="packHelp"></small>

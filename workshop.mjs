@@ -55,7 +55,32 @@ function flatten(root){
   return out
 }
 
-export function createWorkshop({scene,camera,canvas,controls,pause,load,saved,store,status}){
+// Чотири найближчі точки. Дерево поділу простору, бо вершин бувають десятки тисяч.
+function nearest(points){
+  const order=Uint32Array.from({length:points.length/3},(_,i)=>i)
+  const build=(from,to,axis)=>{
+    if(from>=to)return null
+    order.subarray(from,to).sort((a,b)=>points[a*3+axis]-points[b*3+axis])
+    const middle=(from+to)>>1,next=(axis+1)%3
+    return {i:order[middle],axis,low:build(from,middle,next),high:build(middle+1,to,next)}
+  }
+  const root=build(0,order.length,0)
+  return (x,y,z)=>{
+    const q=[x,y,z],best=[]
+    const visit=node=>{
+      if(!node)return
+      const at=node.i*3,d=(points[at]-x)**2+(points[at+1]-y)**2+(points[at+2]-z)**2
+      if(best.length<4||d<best[3][0]){best.push([d,node.i]);best.sort((a,b)=>a[0]-b[0]);best.length=Math.min(4,best.length)}
+      const side=q[node.axis]-points[at+node.axis]
+      visit(side<0?node.low:node.high)
+      if(best.length<4||side*side<best[3][0])visit(side<0?node.high:node.low)
+    }
+    visit(root)
+    return best
+  }
+}
+
+export function createWorkshop({scene,camera,canvas,controls,pause,still,move,load,saved,store,status}){
   const gizmo=new TransformControls(camera,canvas),handle=gizmo.getHelper()
   gizmo.setSize(.85);gizmo.setSpace('local')
   scene.add(handle)
@@ -97,18 +122,18 @@ export function createWorkshop({scene,camera,canvas,controls,pause,load,saved,st
   }
   function drop(o){o.removeFromParent();o.traverse(m=>m.material?.dispose())}
   // Стан деталі: простий список, який однаково підходить для скасування, збереження й експорту.
-  const state=r=>({hide:r.hide,objects:r.anchor.children.map(o=>{o.updateMatrix();return {...o.userData.item,matrix:o.matrix.toArray()}})})
+  const state=r=>({hide:r.hide,...r.whole&&{bend:r.bend},objects:r.anchor.children.map(o=>{o.updateMatrix();return {...o.userData.item,matrix:o.matrix.toArray()}})})
   async function restore(r,s){
     const made=await Promise.all(s.objects.map(make))
     ;[...r.anchor.children].forEach(drop)
     if(made.length)r.anchor.add(...made)
-    r.hide=s.hide
-    for(const m of r.meshes)m.visible=!r.hide
+    r.hide=s.hide;if(r.whole)r.bend=s.bend!==false
+    if(r===rig)preview()
   }
   function remember(){
     rig.past.push(rig.now);if(rig.past.length>60)rig.past.shift()
     rig.now=state(rig);rig.future=[];rig.dirty=true
-    panel()
+    preview();panel()
   }
   async function step(from,to){
     if(!rig||busy||!rig[from].length)return
@@ -122,6 +147,7 @@ export function createWorkshop({scene,camera,canvas,controls,pause,load,saved,st
   }
   function choose(o){
     chosen=o||null
+    if(chosen&&rig.whole)still()
     if(chosen){gizmo.attach(chosen);outline.setFromObject(chosen)}else gizmo.detach()
     outline.visible=!!chosen
     panel()
@@ -143,9 +169,10 @@ export function createWorkshop({scene,camera,canvas,controls,pause,load,saved,st
     for(const m of meshes){m.geometry.computeBoundingBox();box.union(m.geometry.boundingBox)}
     rigs.set(file,{file,bone:main.userData.bones[i],anchor,meshes,box,hide:false,past:[],future:[],now:{hide:false,objects:[]},dirty:false})
   }
-  async function open(next,parts){
+  async function open(next,file0,body,parts){
     close()
     hero=next
+    prepareHero(file0,body,parts.map(p=>p.root))
     for(const {file,root} of parts)prepare(file,root)
     const mine=rigs
     for(const [file,r] of rigs)if(saved()[file]){
@@ -154,23 +181,37 @@ export function createWorkshop({scene,camera,canvas,controls,pause,load,saved,st
       if(mine!==rigs)return
       r.now=state(r)
     }
-    $('modelPart').replaceChildren(...[...rigs.keys()].map(f=>new Option((saved()[f]?'✓ ':'')+f.split('/').pop().replace('.vmdl_c',''),f)))
-    // Зброя йде першою: її заміна найпростіша.
-    pick([...rigs.keys()].find(f=>saved()[f])||[...rigs.keys()].find(f=>/weapon|sword|blade|axe_w|staff|bow|gun/.test(f))||[...rigs.keys()][0])
+    $('modelPart').replaceChildren(...[...rigs.keys()].filter(f=>!rigs.get(f).whole).map(f=>new Option((saved()[f]?'✓ ':'')+f.split('/').pop().replace('.vmdl_c',''),f)))
+    pick([...rigs.keys()].find(f=>saved()[f])||[...rigs.keys()][0])
+  }
+  // Зброя йде першою: її заміна найпростіша.
+  function firstItem(){
+    const files=[...rigs.keys()].filter(f=>!rigs.get(f).whole)
+    return files.find(f=>saved()[f])||files.find(f=>/weapon|sword|blade|axe_w|staff|bow|gun/.test(f))||files[0]
   }
   function close(){
     choose(null)
+    moving=false;preview()
     for(const r of rigs.values())[...r.anchor.children].forEach(drop)
     for(const [key,list] of templates)if(Array.isArray(key)){list.forEach(x=>{x.geometry.dispose();x.map.dispose()});templates.delete(key)}
     rigs=new Map();rig=null;hero=null;panel()
   }
-  function pick(file){choose(null);rig=rigs.get(file)||null;if(rig)$('modelPart').value=file;panel()}
+  function pick(file){
+    choose(null);rig=rigs.get(file)||null
+    if(rig?.whole)still()
+    else if(rig)$('modelPart').value=file
+    preview();panel()
+  }
   async function add(item,fit){
     if(!rig)return
     const r=rig,size=r.box.getSize(new THREE.Vector3()),middle=r.box.getCenter(new THREE.Vector3()),max=Math.max(size.x,size.y,size.z)||1
     const o=await make({color:'#ffffff',shine:.3,glow:0,matrix:new THREE.Matrix4().toArray(),...item})
     if(r!==rig){drop(o);return}
-    if(fit){
+    if(fit&&r.whole){
+      // Нове тіло стає на місце героя: той самий зріст, ноги на підлозі.
+      const own=new THREE.Box3().setFromObject(o),s=own.getSize(new THREE.Vector3()),k=size.y/(s.y||1),c=own.getCenter(new THREE.Vector3())
+      o.scale.setScalar(k);o.position.set(middle.x-c.x*k,r.box.min.y-own.min.y*k,middle.z-c.z*k)
+    }else if(fit){
       const own=new THREE.Box3().setFromObject(o),s=own.getSize(new THREE.Vector3()),k=max/(Math.max(s.x,s.y,s.z)||1)
       o.scale.setScalar(k);o.position.copy(middle).sub(own.getCenter(new THREE.Vector3()).multiplyScalar(k))
     }else{o.position.copy(middle);o.scale.setScalar(max*.25)}
@@ -196,30 +237,133 @@ export function createWorkshop({scene,camera,canvas,controls,pause,load,saved,st
     o.position.x+=(r.box.max.x-r.box.min.x)*.15||.1
     r.anchor.add(o);choose(o);remember()
   }
+  // Вершини сітки там, де їх поставили: у просторі моделі героя.
+  function placed(o,m){
+    const a=m.geometry.attributes,n=a.position.count,source=m.geometry.index.array,p=new THREE.Vector3()
+    const out={position:new Float32Array(n*3),normal:new Float32Array(n*3),index:Uint32Array.from(source)}
+    const normal=new THREE.Matrix3().getNormalMatrix(o.matrix)
+    for(let i=0;i<n;i++){
+      p.fromBufferAttribute(a.position,i).applyMatrix4(o.matrix).toArray(out.position,i*3)
+      p.fromBufferAttribute(a.normal,i).applyMatrix3(normal).normalize().toArray(out.normal,i*3)
+    }
+    if(o.matrix.determinant()<0)for(let i=0;i<source.length;i+=3)[out.index[i+1],out.index[i+2]]=[source[i+2],source[i+1]]
+    return out
+  }
   // Сітки з однаковим виглядом об'єднуються в один матеріал.
-  async function bake(r){
-    const groups=new Map(),p=new THREE.Vector3()
+  function bake(r){
+    const groups=new Map()
     let triangles=0
     for(const o of r.anchor.children){
       const {color,shine,glow}=o.userData.item
       o.updateMatrix()
-      const normal=new THREE.Matrix3().getNormalMatrix(o.matrix),flip=o.matrix.determinant()<0
       for(const m of o.children){
-        const image=paint(m.material.map?.image,color),key=[image,shine,glow].join()
-        if(!groups.has(key))groups.set(key,{image,shine,glow,position:[],normal:[],uv:[],index:[]})
-        const out=groups.get(key),a=m.geometry.attributes,start=out.position.length/3,index=m.geometry.index.array
-        for(let i=0;i<a.position.count;i++){
-          p.fromBufferAttribute(a.position,i).applyMatrix4(o.matrix);out.position.push(p.x,p.y,p.z)
-          p.fromBufferAttribute(a.normal,i).applyMatrix3(normal).normalize();out.normal.push(p.x,p.y,p.z)
-          // Вбудовані фігури three.js рахують V знизу, а glTF і гра — згори.
-          out.uv.push(a.uv.getX(i),m.material.map?a.uv.getY(i):1-a.uv.getY(i))
-        }
-        for(let i=0;i<index.length;i+=3)out.index.push(start+index[i],start+index[i+(flip?2:1)],start+index[i+(flip?1:2)])
-        triangles+=index.length/3
+        const image=paint(m.material.map?.image,color),key=[image,shine,glow].join(),part=placed(o,m),uv=m.geometry.attributes.uv
+        // Вбудовані фігури three.js рахують V знизу, а glTF і гра — згори.
+        part.uv=Float32Array.from({length:uv.count*2},(_,i)=>i%2?m.material.map?uv.getY(i>>1):1-uv.getY(i>>1):uv.getX(i>>1))
+        if(r.whole)Object.assign(part,follow(r,part.position))
+        if(!groups.has(key))groups.set(key,{image,shine,glow,parts:[]})
+        groups.get(key).parts.push(part)
+        triangles+=part.index.length/3
       }
     }
     if(triangles>100000)throw Error(t('Завелика 3D-модель: понад 100 000 трикутників.'))
-    return [...groups.values()].map(g=>({image:g.image,shine:g.shine,glow:g.glow,position:encode(new Float32Array(g.position)),normal:encode(new Float32Array(g.normal)),uv:encode(new Float32Array(g.uv)),index:encode(new Uint32Array(g.index))}))
+    const join=(Type,parts,name)=>{
+      const all=new Type(parts.reduce((n,p)=>n+p[name].length,0))
+      let at=0
+      for(const p of parts){all.set(p[name],at);at+=p[name].length}
+      return encode(all)
+    }
+    return [...groups.values()].map(({parts,...style})=>{
+      let start=0
+      for(const p of parts){for(let i=0;i<p.index.length;i++)p.index[i]+=start;start+=p.position.length/3}
+      const mesh={...style,position:join(Float32Array,parts,'position'),normal:join(Float32Array,parts,'normal'),uv:join(Float32Array,parts,'uv'),index:join(Uint32Array,parts,'index')}
+      if(r.whole)Object.assign(mesh,{joints:join(Uint16Array,parts,'joints'),weights:join(Float32Array,parts,'weights')})
+      return mesh
+    })
+  }
+  // Кістки для нового тіла: кожна вершина бере ваги чотирьох найближчих вершин справжнього героя.
+  function follow(r,position){
+    const n=position.length/3,joints=new Uint16Array(n*4),weights=new Float32Array(n*4)
+    if(!r.bend){
+      for(let i=0;i<n;i++){joints[i*4]=r.root;weights[i*4]=1}
+      return {joints,weights}
+    }
+    r.near??=nearest(r.cloud.position)
+    for(let i=0;i<n;i++){
+      const sum=new Map()
+      for(const [d,v] of r.near(position[i*3],position[i*3+1],position[i*3+2]))for(let k=0;k<4;k++){
+        const weight=r.cloud.weights[v*4+k]/(d+1e-5)
+        if(weight)sum.set(r.cloud.joints[v*4+k],(sum.get(r.cloud.joints[v*4+k])||0)+weight)
+      }
+      const best=[...sum].sort((a,b)=>b[1]-a[1]).slice(0,4),total=best.reduce((s,[,x])=>s+x,0)
+      if(!total){joints[i*4]=r.root;weights[i*4]=1}
+      best.forEach(([j,x],k)=>{joints[i*4+k]=j;weights[i*4+k]=x/total})
+    }
+    return {joints,weights}
+  }
+  function prepareHero(file,body,items){
+    const meshes=[],all=[],box=new THREE.Box3(),names=[],inverses=[],bones=[],cloud={position:[],joints:[],weights:[]}
+    body.traverse(o=>{
+      if(!o.isSkinnedMesh)return
+      all.push(o)
+      for(let p=o;p;p=p.parent)if(items.includes(p))return
+      meshes.push(o)
+    })
+    if(!meshes.length||!items.length)return
+    for(const m of meshes){
+      const place=m.skeleton.bones.map((b,i)=>{
+        const name=b.userData.name||b.name
+        if(!names.includes(name)){names.push(name);bones.push(b);inverses.push(m.skeleton.boneInverses[i])}
+        return names.indexOf(name)
+      })
+      const {position:p,skinIndex:j,skinWeight:x}=m.geometry.attributes
+      for(let i=0;i<p.count;i++){
+        cloud.position.push(p.getX(i),p.getY(i),p.getZ(i))
+        for(let k=0;k<4;k++){cloud.joints.push(place[j.getComponent(i,k)]);cloud.weights.push(x.getComponent(i,k))}
+      }
+      m.geometry.computeBoundingBox();box.union(m.geometry.boundingBox)
+    }
+    const anchor=new THREE.Group()
+    body.add(anchor)
+    rigs.set(file,{file,whole:true,bend:true,names,root:Math.max(0,bones.findIndex(b=>!bones.includes(b.parent))),skeleton:new THREE.Skeleton(bones,inverses),cloud,anchor,body,meshes:all,box,hide:false,past:[],future:[],now:{hide:false,bend:true,objects:[]},dirty:false})
+  }
+  // У русі показується нова сітка на кістках героя, а під час правки — самі фігури.
+  let shown=null,moving=false
+  function motion(on){moving=on;preview();panel()}
+  function preview(){
+    if(shown){shown.traverse(o=>{if(o.isMesh)o.geometry.dispose()});shown.removeFromParent();shown=null}
+    if(moving&&rig?.whole&&rig.anchor.children.length){
+      shown=new THREE.Group()
+      for(const o of rig.anchor.children){
+        o.updateMatrix()
+        for(const m of o.children){
+          const part=placed(o,m),{joints,weights}=follow(rig,part.position),g=new THREE.BufferGeometry()
+          for(const [name,data,n] of [['position',part.position,3],['normal',part.normal,3],['skinIndex',joints,4],['skinWeight',weights,4]])g.setAttribute(name,new THREE.BufferAttribute(data,n))
+          g.setAttribute('uv',m.geometry.attributes.uv);g.setIndex(new THREE.BufferAttribute(part.index,1))
+          const mesh=new THREE.SkinnedMesh(g,m.material)
+          mesh.frustumCulled=false;mesh.bind(rig.skeleton,new THREE.Matrix4());shown.add(mesh)
+        }
+      }
+      rig.body.add(shown)
+    }
+    view()
+  }
+  // Поки ставиш нове тіло, справжній герой видний напівпрозорим, щоб було за чим рівнятися.
+  function view(){
+    const whole=!!rig?.whole,full=rig?.anchor.children.length>0
+    for(const r of rigs.values()){
+      r.anchor.visible=!!r.whole===whole&&!shown
+      if(!r.whole===!whole)for(const m of r.meshes){
+        m.visible=!r.hide&&!shown
+        for(const x of [m.material].flat()){
+          x.userData.plain??={transparent:x.transparent,opacity:x.opacity,alphaTest:x.alphaTest,depthWrite:x.depthWrite}
+          Object.assign(x,x.userData.plain)
+          if(whole&&full)Object.assign(x,{transparent:true,opacity:.22,alphaTest:x.alphaTest*.22,depthWrite:false})
+          x.needsUpdate=true
+        }
+      }
+    }
+    if(!whole)for(const r of rigs.values())if(r.whole)for(const m of r.meshes)if(![...rigs.values()].some(q=>!q.whole&&q.meshes.includes(m)))m.visible=true
   }
   async function save(){
     if(!rig||busy)return
@@ -227,10 +371,11 @@ export function createWorkshop({scene,camera,canvas,controls,pause,load,saved,st
     const r=rig
     try{
       const s=state(r)
+      if(r.whole&&!s.objects.length)throw Error(t('Спершу додай свою модель або фігуру.'))
       if(!s.hide&&!s.objects.length)throw Error(t('Додай фігуру чи модель або сховай оригінал.'))
-      await store({...saved(),[r.file]:{hero:hero.key,name:hero.name,...s,build:{file:r.file,bone:r.bone,hide:s.hide,meshes:await bake(r)}}})
+      await store({...saved(),[r.file]:{hero:hero.key,name:hero.name,...s,build:r.whole?{file:r.file,hero:hero.key,names:r.names,meshes:bake(r)}:{file:r.file,bone:r.bone,hide:s.hide,meshes:bake(r)}}})
       r.dirty=false;mark(r)
-      status(t('Деталь додано до мода. Натисни «Зібрати VPK», щоб отримати файл.'))
+      status(r.whole?t('Героя замінено. Натисни «Зібрати VPK», щоб отримати файл.'):t('Деталь додано до мода. Натисни «Зібрати VPK», щоб отримати файл.'))
     }catch(e){status(e.name==='QuotaExceededError'?t('Не вистачає місця у браузері.'):e.message)}
     finally{busy=false;panel()}
   }
@@ -240,7 +385,7 @@ export function createWorkshop({scene,camera,canvas,controls,pause,load,saved,st
     delete next[r.file]
     try{
       await store(next);choose(null)
-      await restore(r,{hide:false,objects:[]})
+      await restore(r,{hide:false,bend:true,objects:[]})
       r.now=state(r);r.past=[];r.future=[];r.dirty=false;mark(r)
       status(t('Повернуто оригінал.'))
     }catch(e){status(e.message)}
@@ -261,6 +406,13 @@ export function createWorkshop({scene,camera,canvas,controls,pause,load,saved,st
   function panel(){
     $('workTools').hidden=$('workPanel').hidden=!rig
     if(!rig)return
+    const whole=!!rig.whole,playing=whole&&moving
+    $('modeHero').disabled=![...rigs.values()].some(r=>r.whole);$('modeItem').disabled=!firstItem()
+    $('modeHero').classList.toggle('active',whole);$('modeItem').classList.toggle('active',!whole)
+    $('itemBox').hidden=whole;$('heroBox').hidden=!whole
+    $('hideText').textContent=whole?t('Сховати справжнього героя'):t('Сховати оригінальну модель')
+    $('modelBend').checked=!!rig.bend
+    $('workTry').textContent=playing?t('■ Назад до правки'):t('▶ Перевірити в русі')
     const eye=(shown,label,act)=>{
       const b=document.createElement('button')
       b.className='eye';b.textContent=shown?'◉':'○';b.title=label;b.setAttribute('aria-label',label);b.setAttribute('aria-pressed',String(shown));b.onclick=act
@@ -271,7 +423,7 @@ export function createWorkshop({scene,camera,canvas,controls,pause,load,saved,st
       d.className='layerRow';b.textContent=name;b.classList.toggle('active',active);b.onclick=act;d.append(b,button)
       return d
     }
-    const first=row(t('Оригінальна деталь'),false,()=>choose(null),eye(!rig.hide,rig.hide?t('Показати оригінал'):t('Сховати оригінал'),toggle))
+    const first=row(whole?t('Справжній герой'):t('Оригінальна деталь'),false,()=>choose(null),eye(!rig.hide,rig.hide?t('Показати оригінал'):t('Сховати оригінал'),toggle))
     first.classList.toggle('off',rig.hide)
     $('workList').replaceChildren(first,...rig.anchor.children.map(o=>{
       const drop=document.createElement('button')
@@ -290,7 +442,7 @@ export function createWorkshop({scene,camera,canvas,controls,pause,load,saved,st
       numbers()
     }
   }
-  function toggle(){rig.hide=!rig.hide;for(const m of rig.meshes)m.visible=!rig.hide;remember()}
+  function toggle(){rig.hide=!rig.hide;remember()}
   const mode=m=>{gizmo.setMode(m);panel()}
 
   // Обертання камери не має сперечатися зі стрілками.
@@ -317,8 +469,12 @@ export function createWorkshop({scene,camera,canvas,controls,pause,load,saved,st
   $('workUndo').onclick=()=>step('past','future');$('workRedo').onclick=()=>step('future','past')
   $('workCopy').onclick=copy;$('workSave').onclick=save;$('workForget').onclick=forget
   $('hideOriginal').onchange=toggle
+  $('modeHero').onclick=()=>pick([...rigs.values()].find(r=>r.whole).file)
+  $('modeItem').onclick=()=>{if(rig.whole)pick(firstItem())}
+  $('modelBend').onchange=e=>{rig.bend=e.target.checked;remember()}
+  $('workTry').onclick=()=>{if(moving)still();else{choose(null);move()}}
   $('modelPart').onchange=e=>pick(e.target.value)
-  $('addModel').onclick=()=>$('addModelFile').click()
+  $('addModel').onclick=$('addHero').onclick=()=>$('addModelFile').click()
   $('addModelFile').onchange=e=>{const files=[...e.target.files];e.target.value='';if(files.length)own(files)}
   for(const [id,key,k] of [['workColor','color'],['workShine','shine',100],['workGlow','glow',100]]){
     $(id).oninput=()=>{if(chosen){chosen.userData.item={...chosen.userData.item,[key]:k?Number($(id).value)/k:$(id).value};look(chosen)}}
@@ -333,7 +489,7 @@ export function createWorkshop({scene,camera,canvas,controls,pause,load,saved,st
       }
   })
   return {
-    open,close,own,
+    open,close,own,motion,
     active:()=>!!rig,
     dirty:()=>[...rigs.values()].some(r=>r.dirty),
     frame(){if(chosen)outline.setFromObject(chosen)},

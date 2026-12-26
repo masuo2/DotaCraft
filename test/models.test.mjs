@@ -14,14 +14,15 @@ describe('3D-перегляд',{skip:missing,timeout:240000},()=>{
   test('3D-перегляд показує героя та власну модель і не звертається в мережу',async()=>{
     const p=await page('models')
     const settled=(text,timeout)=>p.see("(s=>"+text+".test(s)&&s)(document.querySelector('#modelStatus').textContent)",timeout)
-    await p.click('openModels');await p.see("!document.querySelector('#modelStudio').hidden")
-    await p.run("(e=>{e.value='axe';e.dispatchEvent(new Event('change'))})(document.querySelector('#modelHero'))")
+    await p.click('openSkills');await p.click('hero-axe');await p.click('tabModel')
     await settled('/Готово/',60000)
     const info=()=>p.run("document.querySelector('#modelInfo').textContent")
     assert.match(await info(),/Трикутників: [1-9]\d{3}.*анімацій: [1-9]\d/)
     // Без підлоги на знімку лишається тільки сам герой.
     await p.run("document.querySelector('#modelGrid').click()")
-    assert.equal(await p.run("document.querySelector('#modelClip').selectedOptions[0].textContent"),'idle')
+    // Нове тіло ставлять у початковій позі, а річ видно в русі.
+    assert.equal(await p.run("document.querySelector('#modelClip').value"),'')
+    await p.run("(e=>{e.value=[...e.options].find(o=>o.textContent==='idle').value;e.dispatchEvent(new Event('change'))})(document.querySelector('#modelClip'))")
     await p.click('modelPlay');assert.match(await p.run("document.querySelector('#modelPlay').textContent"),/Грати/)
     await p.click('modelShot')
     const image=await p.download()
@@ -35,7 +36,6 @@ describe('3D-перегляд',{skip:missing,timeout:240000},()=>{
     const inside=file('Моя модель.gltf',scene('data:application/octet-stream;base64,'+bin.toString('base64')))
     await p.file('modelFile',inside);await p.see("document.querySelector('#modelName').textContent==='Моя модель.gltf'")
     assert.match(await info(),/Трикутників: 1 · вершин: 3 .*анімацій: 0/)
-    assert.equal(await p.run("document.querySelector('#modelHero').value"),'')
     let hits=0
     const outside=createServer((q,r)=>{hits++;r.writeHead(200,{'Access-Control-Allow-Origin':'*'}).end(bin)})
     await new Promise(r=>outside.listen(0,'127.0.0.1',r))
@@ -47,7 +47,10 @@ describe('3D-перегляд',{skip:missing,timeout:240000},()=>{
     await p.file('modelFile',file('bad.glb','не модель'));await settled('/Не вдалося прочитати модель/')
     // Невдалий файл не прибирає попередню модель.
     assert.equal(await p.run("document.querySelector('#modelName').textContent"),'Моя модель.gltf')
-    await p.click('back');assert.equal(await p.run("document.querySelector('#modelStudio').hidden+' '+document.querySelector('#start').hidden"),'true false')
+    // Після чужого файла вкладка повертає самого героя.
+    await p.click('tabModel');await p.see("document.querySelector('#modelName').textContent==='Axe'",60000)
+    await p.click('tabIcons');assert.equal(await p.run("document.querySelector('#modelStudio').hidden+' '+document.querySelector('#editor').hidden"),'true false')
+    await p.click('back');await p.see("!document.querySelector('#heroPicker').hidden")
     assert.deepEqual(p.errors,[])
     assert.equal((await fetch(origin+'/model/..%2f..')).status,500)
     assert.equal((await fetch(origin+'/model/axe/99')).status,404)
@@ -62,10 +65,11 @@ describe('3D-перегляд',{skip:missing,timeout:240000},()=>{
     const get=id=>p.run("document.querySelector('#"+id+"').value")
     const rows=()=>p.run("[...document.querySelectorAll('#workList .layerRow>button:first-child')].map(b=>b.textContent).join()")
     const hero=async()=>{
-      await p.click('openModels');await p.see("!document.querySelector('#modelStudio').hidden")
-      await value('modelHero','axe');await status('/Готово/',60000)
+      await p.click('openSkills');await p.click('hero-axe');await p.click('tabModel');await status('/Готово/',60000)
+      await p.see("!document.querySelector('#workPanel').hidden")
     }
     await hero()
+    await p.click('modeItem')
     assert.equal(await get('modelPart'),'models/heroes/axe/axe_weapon.vmdl_c')
     await p.click('workSave');await status('/сховай оригінал/')
     await value('modelClip','')
@@ -125,6 +129,44 @@ describe('3D-перегляд',{skip:missing,timeout:240000},()=>{
     await p.run("window.confirm=()=>true")
     await p.click('workForget');await status('/Повернуто оригінал/')
     assert.equal(await rows(),'Оригінальна деталь');assert.equal(await p.run("document.querySelector('#hideOriginal').checked"),false)
+    assert.deepEqual(p.errors,[])
+  })
+
+  test('власна модель стає замість цілого героя і рухається на його кістках',async()=>{
+    const p=await page('whole'),body='models/heroes/axe/axe.vmdl_c'
+    const status=text=>p.see(text+".test(document.querySelector('#modelStatus').textContent)",60000)
+    const stored=()=>p.run("new Promise(ok=>{const r=indexedDB.open('ItemTint');r.onsuccess=()=>{r.result.transaction('project').objectStore('project').get('models').onsuccess=e=>ok(e.target.result)}})")
+    const hero=async()=>{await p.click('openSkills');await p.click('hero-axe');await p.click('tabModel');await status('/Готово/');await p.see("!document.querySelector('#workPanel').hidden")}
+    await hero()
+    assert.equal(await p.run("document.querySelector('#modeHero').classList.contains('active')"),true)
+    await p.click('workSave');await status('/Спершу додай/')
+    await p.file('addModelFile','examples/probnyi-robot.glb');await status('/Модель додано/')
+    await p.click('workTry');await p.see("/Назад до правки/.test(document.querySelector('#workTry').textContent)")
+    await p.click('workTry');await p.see("/Перевірити в русі/.test(document.querySelector('#workTry').textContent)")
+    await p.click('workSave');await status('/Героя замінено/')
+    const {build,bend}=(await stored())[body],bytes=s=>new Uint8Array(Buffer.from(s,'base64')).buffer
+    assert.equal(bend,true);assert.equal(build.hero,'axe');assert.ok(build.names.length>50)
+    let top=-9,floor=9
+    const used=new Set()
+    for(const m of build.meshes){
+      const at=new Float32Array(bytes(m.position)),w=new Float32Array(bytes(m.weights)),j=new Uint16Array(bytes(m.joints))
+      assert.equal(w.length,at.length/3*4);assert.equal(j.length,w.length)
+      for(let i=0;i<w.length;i+=4)assert.ok(Math.abs(w[i]+w[i+1]+w[i+2]+w[i+3]-1)<1e-4,'сума ваг')
+      for(let i=1;i<at.length;i+=3){top=Math.max(top,at[i]);floor=Math.min(floor,at[i])}
+      j.forEach((n,i)=>{if(w[i]>.3)used.add(build.names[n])})
+    }
+    // Голова робота на голові, ноги на ногах.
+    for(const bone of ['head','spine2','knee_L','knee_R'])assert.ok(used.has(bone),bone+' не використано: '+[...used])
+    assert.ok(top-floor>1.5,'зріст '+(top-floor))
+
+    await p.reload();await hero()
+    assert.match(await p.run("document.querySelector('#workList').textContent"),/probnyi-robot/)
+    const files=[...(await p.build()).keys()]
+    for(const f of ['axe_weapon','axe_armor','axe_ponytail','axe_belt'])assert.ok(files.includes('models/heroes/axe/'+f+'.vmdl_c'),f)
+    // Модель тіла з анімаціями лишається Valve, невидимим стає лише її матеріал.
+    assert.ok(!files.includes(body));assert.ok(files.includes('materials/models/heroes/axe/axe_body_color.vmat_c'))
+    assert.ok(files.some(f=>/^materials\/dotacraft\/hero_axe\/m0\.vmat_c$/.test(f)))
+    assert.ok(files.every(f=>!f.startsWith('materials/default/')),files.join())
     assert.deepEqual(p.errors,[])
   })
 })

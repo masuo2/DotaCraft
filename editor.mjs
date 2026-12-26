@@ -136,7 +136,12 @@ let menu=await storage('menu')||{}
 // Файли імпортованого VPK, які редактор не змінює, а лише додає до збірки.
 const rest=await storage('rest')
 let parts3d=await storage('models')||{}
-const partCount=()=>Object.keys(parts3d).length
+// Коли замінено цілого героя, зміни його окремих речей у мод не йдуть.
+const activeParts=()=>{
+  const whole=new Set(Object.values(parts3d).filter(p=>p.build.names).map(p=>p.hero))
+  return Object.values(parts3d).filter(p=>p.build.names||!whole.has(p.hero))
+}
+const partCount=()=>activeParts().length
 const canBuild=()=>!!(partCount()||voice.count()||menuActive()||iconCount()||rest)
 const voice=await voiceEditor(storage,()=>{projectStatus();packOptions()},modSounds)
 let faceMode=false
@@ -731,7 +736,7 @@ $('build').onclick=async()=>{
   try{
     const body=menuActive()?{$menu:menu}:{}
     if(voice.count())body.$voices=await voice.export()
-    if(partCount())body.$models=Object.values(parts3d).map(p=>p.build)
+    if(partCount())body.$models=activeParts().map(p=>p.build)
     if(rest)body.$rest=await Promise.all(rest.packs.map(base64))
     for(const [id,settings] of Object.entries(saved)){
       if(isCursor(id))continue
@@ -774,6 +779,7 @@ function exitTab(){
     current=null
   }
   $('editor').hidden=true
+  viewer?.stop();$('modelStudio').hidden=true
   view=''
   return true
 }
@@ -781,12 +787,15 @@ function editorKey(){
   return cursorMode?'cursors':modMode?'mod':hero?hero.key+(faceMode?':portrait':''):'items'
 }
 async function characterTab(tab){
-  if(tab===view||!exitTab())return
+  // Після перегляду чужої моделі вкладка повертає самого героя.
+  const lost=tab==='tabModel'&&shownModel!=='hero:'+selectedHero.key
+  if(tab===view&&!lost||!exitTab())return
   const h=selectedHero
   view=tab
   for(const button of $('characterTabs').children)button.classList.toggle('active',button.id===tab)
   $('characterStatus').textContent=''
-  if(tab==='openVoice'||tab==='tabSfx')voice.open(h,tab==='tabSfx')
+  if(tab==='tabModel')await openHeroModel(h)
+  else if(tab==='openVoice'||tab==='tabSfx')voice.open(h,tab==='tabSfx')
   else await openEditor(h,false,tab==='tabPortrait')
 }
 for(const button of $('characterTabs').children)button.onclick=()=>characterTab(button.id)
@@ -799,6 +808,7 @@ function customize(h){
   $('back').title=t('Назад до героїв')
   $('tabPortrait').disabled=!Object.keys(h.faces||{}).length
   $('openVoice').disabled=!voice.has(h)
+  $('tabModel').disabled=!layout.models
   $('tabSfx').disabled=!voice.has(h,true)
   characterTab('tabIcons')
 }
@@ -867,36 +877,44 @@ if(mod){
 // 3D-перегляд. Бібліотека завантажується під час першого відкриття.
 let viewer=null
 const modModels=(mod?.files||[]).filter(f=>f.endsWith('.vmdl_c'))
-$('openModels').onclick=async()=>{
+async function openStudio(){
   const mine=++requestId
-  $('openModels').disabled=true
   try{
     viewer??=(await import('./viewer.mjs')).createViewer({loadMod:()=>rest.packs[0],saved:()=>parts3d,store:async next=>{await storage('models',next);parts3d=next;projectStatus()}})
-    if(mine!==requestId)return
+    if(mine!==requestId)return false
     $('start').hidden=true;$('modelStudio').hidden=$('back').hidden=false
-    $('back').title=t('Назад до головного меню')
-    viewer.start();window.scrollTo(0,0)
-  }catch{projectStatus(t('3D-перегляд не запустився. Перевір, чи ввімкнено WebGL у браузері.'))}
-  finally{$('openModels').disabled=false}
+    viewer.start();return true
+  }catch{projectStatus(t('3D-перегляд не запустився. Перевір, чи ввімкнено WebGL у браузері.'));return false}
 }
-$('modelHero').replaceChildren(new Option(t('Вибери героя'),''),...heroes.map(h=>new Option(h.name,h.key)))
-$('modelHero').disabled=!layout.models
-$('modelHero').onchange=e=>{
-  const h=heroes.find(h=>h.key===e.target.value)
-  if(h)pickModel('modelHero',h.key,()=>viewer.hero(h.key,h.name))
-}
-// Якщо людина передумала, список повертається до відкритої моделі.
-let shownModel=['','']
-async function pickModel(id,value,open){
+// Те, що зараз на полотні: герой, модель мода або свій файл.
+let shownModel=''
+async function show3d(id,open){
   const before=shownModel
-  shownModel=[id,value]
-  if(await open()===false)shownModel=before
-  for(const key of ['modelHero','modelMod'])$(key).value=shownModel[0]===key?shownModel[1]:''
+  shownModel=id
+  const opened=await open()
+  if(opened===false)shownModel=before
+  return opened
 }
-$('modelModBox').hidden=!modModels.length||!rest||!layout.models
+async function openHeroModel(h){
+  $('modelModBox').hidden=true
+  if(!await openStudio()||shownModel==='hero:'+h.key)return
+  // Якщо людина не схотіла кидати незбережене в іншого героя, повертаємося до іконок.
+  if(await show3d('hero:'+h.key,()=>viewer.hero(h.key,h.name))===false&&selectedHero===h)characterTab('tabIcons')
+}
+$('openModModels').hidden=!modModels.length||!rest||!layout.models
+$('openModModels').textContent=t('Моделі мода')+' · '+modModels.length
+$('openModModels').onclick=async()=>{
+  $('modelModBox').hidden=false
+  $('back').title=t('Назад до головного меню')
+  if(await openStudio()&&!shownModel.startsWith('mod:'))$('modelMod').value=''
+}
 $('modelMod').replaceChildren(new Option(t('Вибери модель'),''),...modModels.map(f=>new Option(f.replace(/^models\//,'').replace('.vmdl_c',''),f)))
-$('modelMod').onchange=e=>{const file=e.target.value;if(file)pickModel('modelMod',file,()=>viewer.fromMod(file))}
-const ownModel=files=>pickModel('','',()=>viewer.own(files))
+$('modelMod').onchange=async e=>{
+  const file=e.target.value
+  if(file)await show3d('mod:'+file,()=>viewer.fromMod(file))
+  e.target.value=shownModel.startsWith('mod:')?shownModel.slice(4):''
+}
+const ownModel=files=>show3d('own',()=>viewer.own(files))
 $('importModel').onclick=()=>$('modelFile').click()
 $('modelFile').onchange=async e=>{const files=[...e.target.files];e.target.value='';if(files.length)await ownModel(files)}
 // Файл, кинутий повз полотно, не має замінити собою сторінку редактора.
@@ -962,7 +980,7 @@ async function openEditor(nextHero,asCursor=false,asFace=false,asMod=false){
   window.scrollTo(0,0)
 }
 let portraits,onlyHeroes=false,scrollHeroes=0
-const heroMarked=h=>voice.marked(h)||[...h.keys,...Object.keys(h.faces||{})].some(key=>saved[key])
+const heroMarked=h=>voice.marked(h)||Object.values(parts3d).some(p=>p.hero===h.key)||[...h.keys,...Object.keys(h.faces||{})].some(key=>saved[key])
 function heroOptions(){
   const normalize=s=>s.toLowerCase().replace(/[\s_-]/g,'')
   const q=normalize($('heroSearch').value)
