@@ -121,13 +121,16 @@ function writeDmx(elements){
   return Buffer.concat([text('<!-- dmx encoding binary 9 format model 22 -->\n'),int(0),int(strings.size),...[...strings.keys()].map(text),int(elements.length),...parts])
 }
 const unit=v=>Math.max(0,Math.min(1,Number(v)||0))
-export function vmat(color,{shine=.3,glow=0}={}){
+export function vmat(color,{shine=.3,glow=0,mask,two}={}){
   const s=unit(shine),g=unit(glow)
   return `"Layer0"
 {
 	"shader"	"hero.vfx"
 	"F_USE_STATUS_EFFECTS_PROXY"	"1"
-${g?`	"F_MASKS_1"	"1"
+${mask?`	"F_ALPHA_TEST"	"1"
+	"TextureTranslucency"	"${color.replace('_color.png','_trans.png')}"
+`:''}${two?`	"F_RENDER_BACKFACES"	"1"
+`:''}${g?`	"F_MASKS_1"	"1"
 	"TextureDetailMask"	"[0.000000 0.000000 0.000000 0.000000]"
 	"TextureDiffuseWarpMask"	"[0.000000 0.000000 0.000000 0.000000]"
 	"TextureMetalnessMask"	"[0.000000 0.000000 0.000000 0.000000]"
@@ -150,11 +153,11 @@ function floats(text,limit){
 export function readMesh(m,bones){
   const position=floats(m.position,3600000),normal=floats(m.normal,3600000),uv=floats(m.uv,2400000),count=position.length/3
   const raw=Buffer.from(String(m.index),'base64'),index=new Uint32Array(raw.buffer.slice(raw.byteOffset,raw.byteOffset+raw.length-raw.length%4))
-  const image=Buffer.from(String(m.image),'base64')
+  const image=Buffer.from(String(m.image),'base64'),mask=m.mask===undefined?null:Buffer.from(String(m.mask),'base64')
   if(!count||position.length%3||normal.length!==position.length||uv.length!==count*2||!index.length||index.length%3||index.length>900000||index.some(i=>i>=count)||
     [position,normal,uv].some(a=>a.some(v=>!Number.isFinite(v)||Math.abs(v)>10000)))throw Error('Невірна 3D-модель.')
-  if(image.length>6000000||image.length<24||image.readUInt32BE(0)!==0x89504e47||image.readUInt32BE(16)>1024||image.readUInt32BE(20)>1024)throw Error('Невірна текстура 3D-моделі.')
-  const mesh={position,normal,uv,index,image,shine:m.shine,glow:m.glow}
+  if([image,mask].some(b=>b&&(b.length>6000000||b.length<24||b.readUInt32BE(0)!==0x89504e47||b.readUInt32BE(16)>1024||b.readUInt32BE(20)>1024)))throw Error('Невірна текстура 3D-моделі.')
+  const mesh={position,normal,uv,index,image,mask,two:m.two===true,shine:m.shine,glow:m.glow}
   if(bones){
     const j=Buffer.from(String(m.joints),'base64')
     mesh.joints=new Uint16Array(j.buffer.slice(j.byteOffset,j.byteOffset+j.length-j.length%2));mesh.weights=floats(m.weights,4800000)
@@ -170,6 +173,7 @@ function writeMaterials(list,src,folder){
   return (list.length?list:[{}]).map((m,i)=>{
     const file=folder+'/m'+i+'.vmat',color=folder+'/m'+i+'_color.png'
     if(m.image)fs.writeFileSync(path.join(src,color),m.image)
+    if(m.mask)fs.writeFileSync(path.join(src,color.replace('_color.png','_trans.png')),m.mask)
     fs.writeFileSync(path.join(src,file),vmat(m.image?color:'[0.000000 0.000000 0.000000 0.000000]',m))
     return file
   })

@@ -14,7 +14,7 @@
 - **Heroes:** three portraits, main voice lines and ability sounds. Record with a microphone or import audio.
 - **Kill streaks and announcer:** your own First Blood, Rampage and other lines, for the default and extra announcer packs.
 - **Main menu:** your own photo, GIF or video, and hidden event banners.
-- **Your model instead of a hero:** put your `.glb` in a hero's place and it moves with the hero's animations.
+- **Your model instead of a hero:** put your `.glb` in a hero's place and it moves with the hero's animations. An anime `.vrm` or a Mixamo model snaps to the hero's bones by itself. A ready-made anime skin for Huskar is included.
 - **3D workshop:** add shapes or your own model to hero items, move, rotate, paint, and hide the original.
 - **VPK import:** open a finished mod as a project, see everything inside and change its icons, portraits and sounds.
 - **Projects:** separate sets of edits, export to and import from a `.dotacraft` file.

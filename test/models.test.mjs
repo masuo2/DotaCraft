@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import {createServer} from 'node:http'
 import path from 'node:path'
-import {missing,startEditor} from './helpers.mjs'
+import {missing,startEditor,vrm} from './helpers.mjs'
 
 describe('3D-перегляд',{skip:missing,timeout:240000},()=>{
   let editor,dir,origin,page
@@ -167,6 +167,43 @@ describe('3D-перегляд',{skip:missing,timeout:240000},()=>{
     assert.ok(!files.includes(body));assert.ok(files.includes('materials/models/heroes/axe/axe_body_color.vmat_c'))
     assert.ok(files.some(f=>/^materials\/dotacraft\/hero_axe\/m0\.vmat_c$/.test(f)))
     assert.ok(files.every(f=>!f.startsWith('materials/default/')),files.join())
+    assert.deepEqual(p.errors,[])
+  })
+
+  test('готовий аніме-скін стає на кістки Хускара з власними вагами, прозорістю та його зброєю',async()=>{
+    const p=await page('anime'),body='models/heroes/huskar/huskar.vmdl_c'
+    const status=text=>p.see(text+".test(document.querySelector('#modelStatus').textContent)",60000)
+    await p.click('openSkills');await p.click('hero-huskar');await p.click('tabModel');await status('/Готово/')
+    await p.see("!document.querySelector('#workPanel').hidden");await p.click('addAnime');await status('/Модель додано/')
+    assert.equal(await p.run("document.querySelector('#modelKeep').checked"),true)
+    await p.click('workSave');await status('/Героя замінено/')
+    const {build,objects}=(await p.run("new Promise(ok=>{const r=indexedDB.open('ItemTint');r.onsuccess=()=>{r.result.transaction('project').objectStore('project').get('models').onsuccess=e=>ok(e.target.result)}})"))[body]
+    // Модель зроблено під цей скелет, тож її не можна ні зсувати, ні масштабувати.
+    assert.deepEqual(objects[0].matrix,[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1])
+    assert.equal(build.keep,true);assert.ok(build.meshes.some(m=>m.mask)&&build.meshes.some(m=>!m.mask)&&build.meshes.some(m=>m.two))
+    const used=new Set()
+    for(const m of build.meshes){
+      const w=Buffer.from(m.weights,'base64'),j=Buffer.from(m.joints,'base64')
+      for(let i=0;i<w.length/4;i++)if(w.readFloatLE(i*4)>.5)used.add(build.names[j.readUInt16LE(i*2)])
+    }
+    for(const bone of ['Head_1','wrist_L','wrist_R','index_1_L','knee_L','ankle_R'])assert.ok(used.has(bone),bone)
+    const files=[...(await p.build()).keys()]
+    for(const n of ['helmet','shoulder','bracer'])assert.ok(files.includes('models/heroes/huskar/huskar_'+n+'.vmdl_c'),n)
+    for(const n of ['spear','dagger'])assert.ok(!files.includes('models/heroes/huskar/huskar_'+n+'.vmdl_c'),n)
+    assert.deepEqual(p.errors,[])
+  })
+  test('модель .vrm сама стає на кістки героя, а для несхожого героя редактор це пояснює',async()=>{
+    const p=await page('vrm'),file=path.join(dir,'human.vrm');fs.writeFileSync(file,vrm())
+    const status=text=>p.see(text+".test(document.querySelector('#modelStatus').textContent)",60000)
+    await p.click('openSkills');await p.click('hero-axe');await p.click('tabModel');await status('/Готово/')
+    await p.see("!document.querySelector('#workPanel').hidden");await p.file('addModelFile',file);await status('/сама стала на кістки/')
+    await p.click('workSave');await status('/Героя замінено/')
+    const {build,objects}=(await p.run("new Promise(ok=>{const r=indexedDB.open('ItemTint');r.onsuccess=()=>{r.result.transaction('project').objectStore('project').get('models').onsuccess=e=>ok(e.target.result)}})"))['models/heroes/axe/axe.vmdl_c']
+    assert.deepEqual(objects[0].matrix,[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1])
+    const used=new Set(build.meshes.flatMap(m=>{const j=Buffer.from(m.joints,'base64');return Array.from({length:j.length/8},(_,i)=>build.names[j.readUInt16LE(i*8)])}))
+    for(const bone of ['wrist_L','wrist_R','knee_L','ankle_R'])assert.ok([...used].some(n=>n.toLowerCase()===bone.toLowerCase()),bone)
+    await p.click('hero-viper');await p.click('tabModel');await status('/Готово/');await p.see("!document.querySelector('#workPanel').hidden")
+    await p.file('addModelFile',file);await status('/не схожий на людину/')
     assert.deepEqual(p.errors,[])
   })
 })

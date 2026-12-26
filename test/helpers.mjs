@@ -188,3 +188,18 @@ export async function startEditor(){
   }
   return {dir,origin,page,close}
 }
+
+// Проста людина в Т-позі обличчям до +Z.
+export const human={hips:[0,1,0],spine:[0,1.1,0],chest:[0,1.25,0],neck:[0,1.5,0],head:[0,1.6,0],floor:0}
+for(const [side,x] of [['left',1],['right',-1]])for(const [k,p] of Object.entries({Shoulder:[.05,1.45,0],UpperArm:[.15,1.45,0],LowerArm:[.4,1.45,0],Hand:[.65,1.45,0],UpperLeg:[.1,.95,0],LowerLeg:[.1,.5,0],Foot:[.1,.08,0]}))human[side+k]=[p[0]*x,p[1],p[2]]
+// Та сама людина файлом VRM 0: дивиться назад (-Z), на кожній кістці по трикутнику.
+export function vrm(){
+  const bones=Object.entries(human).filter(([k])=>k!=='floor'),bin=Buffer.alloc(36)
+  ;[0,0,0,.05,0,0,0,.05,0].forEach((v,i)=>bin.writeFloatLE(v,i*4))
+  const json={asset:{version:'2.0'},scene:0,scenes:[{nodes:bones.map((_,i)=>i)}],nodes:bones.map(([k,p])=>({name:k,translation:[-p[0],p[1],-p[2]],mesh:0})),
+    meshes:[{primitives:[{attributes:{POSITION:0}}]}],accessors:[{bufferView:0,componentType:5126,count:3,type:'VEC3',min:[0,0,0],max:[.05,.05,0]}],bufferViews:[{buffer:0,byteLength:36}],buffers:[{byteLength:36}],
+    extensionsUsed:['VRM'],extensions:{VRM:{humanoid:{humanBones:bones.map(([bone],node)=>({bone,node}))}}}}
+  let text=Buffer.from(JSON.stringify(json));text=Buffer.concat([text,Buffer.alloc((4-text.length%4)%4,32)])
+  const u=(...n)=>{const b=Buffer.alloc(n.length*4);n.forEach((v,i)=>b.writeUInt32LE(v,i*4));return b}
+  return Buffer.concat([u(0x46546c67,2,28+text.length+bin.length,text.length,0x4e4f534a),text,u(bin.length,0x004e4942),bin])
+}

@@ -18,6 +18,8 @@ import {cursorLibrary} from '../cursors.mjs'
 import {wav} from './helpers.mjs'
 import {parseKv,writeKv,meshDmx,readMesh,vmat} from '../forge.mjs'
 import {limbs,transfer} from '../skin.mjs'
+import {fitHuman,heroBones,humanName,moveVertex} from '../fit.mjs'
+import {human} from './helpers.mjs'
 
 function temp(t){
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'dotacraft-unit-'))
@@ -192,6 +194,8 @@ test('майстерня пише моделі, які можна прочита
   assert.throws(()=>meshDmx({bones,bone:'nope',meshes:[],materials:[]}),/кістки/)
   const big=Buffer.from(image);big.writeUInt32BE(4096,16)
   for(const spoil of [{index:Buffer.from(new Uint32Array([0,1,9]).buffer).toString('base64')},{position:f([NaN,0,0,1,0,0,0,1,0])},{uv:f([0])},{image:'AAAA'},{image:big.toString('base64')}])assert.throws(()=>readMesh({...good,...spoil}),/3D-модел/)
+  assert.match(vmat('m/m0_color.png',{mask:image,two:true}),/F_ALPHA_TEST[^]*m0_trans\.png[^]*F_RENDER_BACKFACES/);assert.doesNotMatch(vmat('m/m0_color.png'),/ALPHA|BACKFACES/)
+  assert.throws(()=>readMesh({...good,mask:'AAAA'}),/3D-модел/);assert.equal(readMesh({...good,mask:good.image}).mask.length,24)
   assert.ok(!vmat('x.png',{shine:'"\n"evil" "1',glow:{}}).includes('evil'))
 })
 
@@ -208,4 +212,30 @@ test('кисть біля стегна лишається рукою, а не ч
   for(let v=42;v<84;v++)assert.ok(on(v,4)<.01,'вершина руки '+v+' на нозі')
   assert.ok(on(83,3)>.9,'кисть не на кисті');assert.ok(on(125,4)>.9,'стопа не на нозі')
   for(let v=0;v<weights.length/4;v++)assert.ok(Math.abs(weights.slice(v*4,v*4+4).reduce((a,b)=>a+b)-1)<1e-4)
+})
+test('людина стає на суглоби героя, хоч би як Valve назвала його кістки',()=>{
+  const at={hips:[0,2,0],spine:[0,2.4,0],chest:[0,2.9,0],head:[0,3.6,0],clavicle:[.15,3.1,0],arm:[.5,3.1,0],elbow:[.9,2.6,.1],hand:[1.1,2.1,.4],thigh:[.25,1.9,0],knee:[.35,1,.2],foot:[.4,.25,0]}
+  const chain={hips:'',spine:'hips',chest:'spine',head:'chest',clavicle:'chest',arm:'clavicle',elbow:'arm',hand:'elbow',thigh:'hips',knee:'thigh',foot:'knee'}
+  const styles=[
+    ['root','spine1','spine2','head',s=>['clavicle_'+s,'bicep_'+s,'elbow_'+s,'wrist_'+s,'thigh_'+s,'knee_'+s,'ankle_'+s]],
+    ['pelvis','spine_0','spine_1','head',s=>['clavicle_'+s,'arm_upper_'+s,'arm_lower_'+s,'hand_'+s,'leg_upper_'+s,'leg_lower_'+s,'ankle_'+s]],
+    ['Root0_JNT','Spine0_JNT','Spine1_JNT','Head0_JNT',s=>{const x=s==='L'?'Left':'Right';return [0,1,2,3].map(i=>x+'Arm'+i+'_JNT').concat([0,1,2].map(i=>x+'Leg'+i+'_JNT'))}]
+  ]
+  for(const [hips,spine,chest,head,side] of styles){
+    const names=[],keys=[],positions=[],put=(n,k,p)=>{names.push(n);keys.push(k);positions.push(p)}
+    put(hips,'hips',at.hips);put(spine,'spine',at.spine);put(chest,'chest',at.chest);put(head,'head',at.head)
+    for(const s of ['L','R'])side(s).forEach((n,i)=>{const k=['clavicle','arm','elbow','hand','thigh','knee','foot'][i],p=at[k];put(n,k+s,s==='L'?p:[-p[0],p[1],p[2]])})
+    const parents=keys.map(k=>{const s=/[LR]$/.exec(k)?.[0]||'',up=chain[s?k.slice(0,-1):k];return Math.max(keys.indexOf(up+s),keys.indexOf(up))})
+    const fit=fitHuman(human,{names,parents,positions,floor:0})
+    const moved=k=>moveVertex(fit,human[k],[0,0,1],[[k,1]])
+    for(const [bone,key] of [['leftLowerArm','elbowL'],['rightHand','handR'],['leftLowerLeg','kneeL'],['rightFoot','footR']]){
+      const {at:p,normal,bones}=moved(bone),goal=positions[keys.indexOf(key)]
+      assert.ok(Math.hypot(...p.map((v,i)=>v-goal[i]))<1e-6,hips+': '+bone)
+      assert.equal(bones[0][0],keys.indexOf(key));assert.ok(Math.abs(Math.hypot(...normal)-1)<1e-6)
+    }
+    assert.ok(moved('head').at[1]>moved('leftUpperArm').at[1])
+  }
+  assert.equal(heroBones({names:['root','wing_L','wing_R','head'],parents:[-1,0,0,0]}),null)
+  assert.equal(humanName('mixamorig:LeftForeArm'),'leftLowerArm');assert.equal(humanName('mixamorigRightHandPinky2'),'rightLittleIntermediate')
+  assert.equal(humanName('Cube'),undefined)
 })

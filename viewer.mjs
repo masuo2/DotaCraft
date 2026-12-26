@@ -4,6 +4,7 @@ import {OrbitControls} from './vendor/three/controls/OrbitControls.js'
 import {GLTFLoader} from './vendor/three/loaders/GLTFLoader.js'
 import {RoomEnvironment} from './vendor/three/environments/RoomEnvironment.js'
 import {createWorkshop} from './workshop.mjs'
+import {humanName,isHuman} from './fit.mjs'
 import {t,fromServer} from './i18n.mjs'
 
 const $=id=>document.getElementById(id)
@@ -35,9 +36,20 @@ export function createViewer({loadMod,saved,store}){
     const {main,near}=choose(files)
     try{
       const part=await parse(await main.arrayBuffer(),near)
-      return {root:part.scene,name:main.name,done:()=>dispose(part.scene)}
+      return {root:part.scene,name:main.name,human:await human(part),done:()=>dispose(part.scene)}
     }finally{for(const url of near.values())URL.revokeObjectURL(url)}
   }})
+
+  // Кістки людини: у VRM вони підписані, у Mixamo їх видно з назв.
+  async function human({scene,parser}){
+    const {VRM,VRMC_vrm}=parser.json.extensions||{},found={}
+    const list=VRM?(VRM.humanoid?.humanBones||[]).map(b=>[b.bone,b.node]):Object.entries(VRMC_vrm?.humanoid?.humanBones||{}).map(([k,b])=>[k,b?.node])
+    // У VRM 1 великий палець має інші назви суглобів.
+    const thumb=VRMC_vrm&&!VRM?{ThumbMetacarpal:'ThumbProximal',ThumbProximal:'ThumbIntermediate'}:{}
+    for(const [name,node] of list)if(typeof name==='string'&&Number.isInteger(node)&&parser.json.nodes[node])found[name.replace(/Thumb(Metacarpal|Proximal)$/,s=>thumb[s]||s)]=await parser.getDependency('node',node)
+    if(!list.length)scene.traverse(o=>{const name=humanName(o.userData.name||o.name);if(name)found[name]??=o})
+    return isHuman(found)?found:null
+  }
 
   function resize(){
     const w=stage.clientWidth,h=stage.clientHeight
@@ -190,16 +202,16 @@ export function createViewer({loadMod,saved,store}){
     if(!response.ok)throw Error(fromServer(await response.text()))
     return response
   }
-  let list=[]
+  let list=[],weapons=[]
   const hero=(key,name)=>open(name,async()=>{
-    list=await(await get('/model/'+key)).json()
+    ;({files:list,weapons}=await(await get('/model/'+key)).json())
     return {buffers:await Promise.all(list.map(async(_,i)=>(await get('/model/'+key+'/'+i)).arrayBuffer()))}
-  },-2,parts=>work.open({key,name},list[0],parts[0].scene,parts.slice(1).map((p,i)=>({file:list[i+1],root:p.scene}))))
+  },-2,parts=>work.open({key,name},list[0],parts[0].scene,parts.slice(1).map((p,i)=>({file:list[i+1],root:p.scene})),weapons))
   const fromMod=file=>open(file.split('/').pop().replace('.vmdl_c',''),async()=>({
     buffers:[await(await get('/mod-model',{method:'POST',headers:{'X-Model':file},body:await loadMod()})).arrayBuffer()]
   }),-2)
   function choose(files){
-    const list=[...files],main=list.find(f=>/\.(glb|gltf)$/i.test(f.name))
+    const list=[...files],main=list.find(f=>/\.(glb|gltf|vrm)$/i.test(f.name))
     if(!main)throw Error(t('Вибери модель .glb або .gltf. У Blender: File → Export → glTF 2.0.'))
     if(list.reduce((n,f)=>n+f.size,0)>300*1024*1024)throw Error(t('Файли моделі більші за 300 МіБ.'))
     const near=new Map(list.filter(f=>f!==main).map(f=>[f.name.toLowerCase(),URL.createObjectURL(f)]))

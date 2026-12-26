@@ -1,6 +1,6 @@
 {
   "name": "dotacraft",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Локальний редактор модів Dota 2: іконки, портрети, озвучення, звуки, фони, курсори та 3D-перегляд",
   "type": "module",

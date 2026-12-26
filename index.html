@@ -215,7 +215,7 @@ select{background:#1c2734;color:inherit;padding:7px;border-radius:6px;max-width:
 <section id="modelStudio" hidden>
 <div id="modelStage"><canvas id="modelCanvas" aria-label="3D-модель"></canvas>
 <div id="workTools" hidden>
-<div class="bar"><button data-shape="box" title="Додати куб">■ Куб</button><button data-shape="sphere" title="Додати кулю">● Куля</button><button data-shape="cylinder" title="Додати циліндр">▮ Циліндр</button><button data-shape="cone" title="Додати конус">▲ Конус</button><button data-shape="torus" title="Додати кільце">◯ Кільце</button><button id="addModel" title="Додати власну модель .glb або .gltf">＋ Свій .glb</button><input id="addModelFile" type="file" accept=".glb,.gltf,.bin,.png,.jpg,.jpeg,.webp" multiple hidden></div>
+<div class="bar"><button data-shape="box" title="Додати куб">■ Куб</button><button data-shape="sphere" title="Додати кулю">● Куля</button><button data-shape="cylinder" title="Додати циліндр">▮ Циліндр</button><button data-shape="cone" title="Додати конус">▲ Конус</button><button data-shape="torus" title="Додати кільце">◯ Кільце</button><button id="addModel" title="Додати власну модель .glb або .gltf">＋ Свій .glb</button><input id="addModelFile" type="file" accept=".glb,.gltf,.vrm,.bin,.png,.jpg,.jpeg,.webp" multiple hidden></div>
 <div class="bar"><button id="modeMove" title="Рухати (W)">✥ Рухати</button><button id="modeTurn" title="Крутити (E)">⟳ Крутити</button><button id="modeSize" title="Розмір (R)">⤢ Розмір</button><button id="workUndo" title="Скасувати (Ctrl+Z)" aria-label="Скасувати">↶</button><button id="workRedo" title="Повернути (Ctrl+Y)" aria-label="Повернути">↷</button></div>
 </div></div>
 <div id="modelSide">
@@ -224,8 +224,8 @@ select{background:#1c2734;color:inherit;padding:7px;border-radius:6px;max-width:
 <p id="modelStatus" role="status">Вибери модель або відкрий свою.</p></div>
 <div class="card" id="workPanel" hidden>
 <div id="workMode"><button id="modeHero">Замінити героя</button><button id="modeItem">Змінити річ</button></div>
-<div id="heroBox"><small>Твоя модель стане замість усього героя. Постав її так, щоб вона збіглася з напівпрозорим героєм.</small><button id="addHero" class="primary">＋ Додати свою модель</button>
-<label class="check"><input id="modelBend" type="checkbox">Гнути разом із героєм</label><button id="workTry">▶ Перевірити в русі</button></div>
+<div id="heroBox"><small>Твоя модель стане замість усього героя. Постав її так, щоб вона збіглася з напівпрозорим героєм. Аніме-модель .vrm або модель Mixamo стане на його кістки сама.</small><button id="addHero" class="primary">＋ Додати свою модель</button><button id="addAnime" hidden>✦ Готовий аніме-скін</button>
+<label class="check"><input id="modelBend" type="checkbox">Гнути разом із героєм</label><label class="check"><input id="modelKeep" type="checkbox">Залишити зброю героя</label><button id="workTry">▶ Перевірити в русі</button></div>
 <div id="itemBox"><label for="modelPart">Яку річ змінюємо</label><select id="modelPart"></select></div>
 <label class="check"><input id="hideOriginal" type="checkbox"><span id="hideText">Сховати оригінальну модель</span></label>
 <div id="workList"></div>
@@ -242,7 +242,7 @@ select{background:#1c2734;color:inherit;padding:7px;border-radius:6px;max-width:
 <label for="modelLight">Світло</label><input id="modelLight" type="range" min="10" max="300" value="100">
 <div class="checks"><label><input id="modelSpin" type="checkbox">Обертати</label><label><input id="modelGrid" type="checkbox" checked>Підлога</label><label><input id="modelWire" type="checkbox">Сітка моделі</label><label><input id="modelBones" type="checkbox">Кістки</label><label><input id="modelBack" type="color" value="#141b24">Тло</label></div>
 <small id="modelInfo"></small>
-<button id="importModel">Переглянути свою модель (.glb, .gltf)</button><input id="modelFile" type="file" accept=".glb,.gltf,.bin,.png,.jpg,.jpeg,.webp" multiple hidden>
+<button id="importModel">Переглянути свою модель (.glb, .gltf)</button><input id="modelFile" type="file" accept=".glb,.gltf,.vrm,.bin,.png,.jpg,.jpeg,.webp" multiple hidden>
 </details>
 </div>
 </section>

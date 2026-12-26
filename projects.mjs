@@ -141,23 +141,26 @@ export async function decodeProject(file){
   let models
   if(data.models!=null){
     need(isObject(data.models)&&Object.keys(data.models).length<=500)
-    const mesh=m=>{need(isObject(m));return {position:base64(m.position,5000000),normal:base64(m.normal,5000000),uv:base64(m.uv,3300000),index:base64(m.index,5000000),image:base64(m.image,8000000,pngStart)}}
+    const mesh=m=>{need(isObject(m));return {position:base64(m.position,5000000),normal:base64(m.normal,5000000),uv:base64(m.uv,3300000),index:base64(m.index,5000000),image:base64(m.image,8000000,pngStart),...m.two&&{two:true}}}
+    const skin=m=>({joints:base64(m.joints,4000000),weights:base64(m.weights,8000000)})
     const meshes=v=>{need(Array.isArray(v)&&v.length<=200);return v}
     models=Object.fromEntries(Object.entries(data.models).map(([file,p])=>{
       need(!file.includes('..')&&/^models\/[\w/.-]{1,200}\.vmdl_c$/.test(file)&&isObject(p)&&/^\w{1,60}$/.test(p.hero)&&isObject(p.build))
       const names=p.build.names,bone=v=>typeof v==='string'&&v.length<=200
       need(names?Array.isArray(names)&&names.length>0&&names.length<=1000&&names.every(bone):bone(p.build.bone))
-      const skin=m=>names?{joints:base64(m.joints,4000000),weights:base64(m.weights,8000000)}:{}
       return [file,{
-        hero:p.hero,name:String(p.name).slice(0,80),hide:!!p.hide,...names&&{bend:p.bend!==false},
+        hero:p.hero,name:String(p.name).slice(0,80),hide:!!p.hide,...names&&{bend:p.bend!==false,...p.keep&&{keep:true}},
         objects:meshes(p.objects).map(o=>{
           need(isObject(o)&&['box','sphere','cylinder','cone','torus','model'].includes(o.type)&&Array.isArray(o.matrix)&&o.matrix.length===16)
           const item={type:o.type,color:color(o.color),shine:number(o.shine,0,1),glow:number(o.glow,0,1),matrix:o.matrix.map(v=>number(v,-100000,100000))}
           if(o.name)item.name=String(o.name).slice(0,60)
-          if(o.type==='model')item.data=meshes(o.data).map(mesh)
+          if(o.type==='model'){
+            if(o.names){need(Array.isArray(o.names)&&o.names.length<=1000&&o.names.every(bone));item.names=o.names}
+            item.data=meshes(o.data).map(m=>({...mesh(m),...m.cut&&{cut:true},...o.names&&skin(m)}))
+          }
           return item
         }),
-        build:{file,...names?{hero:p.hero,names}:{bone:p.build.bone,hide:!!p.hide},meshes:meshes(p.build.meshes).map(m=>({...mesh(m),...skin(m),shine:number(m.shine,0,1),glow:number(m.glow,0,1)}))}
+        build:{file,...names?{hero:p.hero,names,...p.keep&&{keep:true}}:{bone:p.build.bone,hide:!!p.hide},meshes:meshes(p.build.meshes).map(m=>({...mesh(m),...names&&skin(m),...m.mask!==undefined&&{mask:base64(m.mask,8000000,pngStart)},shine:number(m.shine,0,1),glow:number(m.glow,0,1)}))}
       }]
     }))
   }

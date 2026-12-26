@@ -217,7 +217,7 @@ const server=createServer(async(req,res)=>{
     if(models&&req.url.startsWith('/model/')){
       const [key,part]=req.url.slice(7).split('/')
       if(part===undefined){
-        const list=await models.hero(key)
+        const list={files:await models.hero(key),weapons:await models.weapons(key)}
         return res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'}).end(JSON.stringify(list))
       }
       const glb=models.part(key,part)
@@ -228,12 +228,13 @@ const server=createServer(async(req,res)=>{
       return res.writeHead(200,{'Content-Type':'model/gltf-binary'}).end(glb)
     }
     if(/^\/vendor\/three\/(\w+\/)?[\w.]+\.js$/.test(req.url)&&fs.existsSync('.'+req.url))return res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'no-cache'}).end(fs.readFileSync('.'+req.url))
+    if(req.url==='/examples/anime-huskar.glb')return res.writeHead(200,{'Content-Type':'model/gltf-binary','Cache-Control':'no-cache'}).end(fs.readFileSync('examples/anime-huskar.glb'))
     if(req.url==='/dotacraft/status')return res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'}).end(JSON.stringify({app:'DotaCraft',pid:process.pid,version}))
     if(req.url==='/voices')return res.end(JSON.stringify(voice?.groups||{}))
     if(req.url.startsWith('/listen/')&&voice)return voice.preview(req.url.slice(8),res)
     if(req.url.startsWith('/base-voice/')&&voice)return voice.preview(req.url.slice(12),res,true)
     if(req.url==='/recording.mjs')return res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'no-store'}).end(fs.readFileSync('recording.mjs'))
-    if(['/projects.mjs','/i18n.mjs','/viewer.mjs','/workshop.mjs','/skin.mjs'].includes(req.url))return res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'no-store'}).end(fs.readFileSync(req.url.slice(1)))
+    if(['/projects.mjs','/i18n.mjs','/viewer.mjs','/workshop.mjs','/skin.mjs','/fit.mjs'].includes(req.url))return res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'no-store'}).end(fs.readFileSync(req.url.slice(1)))
     if(req.url==='/portraits')return res.end(portraits)
     if(req.url.startsWith('/wall/')||req.url.startsWith('/movie/'))return walls.serve(req.url,res)
     if(req.url.startsWith('/skills/')){
@@ -256,7 +257,8 @@ const server=createServer(async(req,res)=>{
       // Склад героя сервер бере сам: із запиту приходить лише його назва.
       for(const part of data.$models||[])if(part.names){
         if(!Array.isArray(part.names)||part.names.length>1000||!heroes.some(h=>h.key===part.hero))throw Error('Невідомий герой')
-        part.files=await models.parts(part.hero)
+        const weapons=part.keep===true?await models.weapons(part.hero):[]
+        part.files=(await models.parts(part.hero)).filter(f=>!weapons.includes(f))
       }
       const bytes=compile(data,data.$models?.length?await models.replaceable():null)
       return res.writeHead(200,{'Content-Type':'application/octet-stream'}).end(bytes)

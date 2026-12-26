@@ -2,6 +2,7 @@
 import * as THREE from 'three'
 import {TransformControls} from './vendor/three/controls/TransformControls.js'
 import {limbs,transfer} from './skin.mjs'
+import {fitHuman,isHuman,moveVertex} from './fit.mjs'
 import {t} from './i18n.mjs'
 
 const $=id=>document.getElementById(id)
@@ -17,19 +18,94 @@ const encode=a=>{
   return btoa(s)
 }
 const bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0)).buffer
-// Текстура для гри: до 1024 пікселів, помножена на колір, без прозорості.
-function paint(image,color){
-  const side=n=>Math.max(4,Math.min(1024,2**Math.round(Math.log2(n))))
-  const c=document.createElement('canvas'),x=c.getContext('2d')
-  c.width=image?side(image.width):16;c.height=image?side(image.height):16
+// Текстура для гри: до 1024 пікселів, помножена на колір. Прозорість лишається тільки в матеріалах, які її мають.
+const side=n=>Math.max(4,Math.min(1024,2**Math.round(Math.log2(n))))
+const png=c=>c.toDataURL('image/png').split(',')[1]
+function sheet(width,height){
+  const c=document.createElement('canvas')
+  c.width=width;c.height=height
+  return [c,c.getContext('2d',{willReadFrequently:true})]
+}
+function paint(image,color,cut){
+  const [c,x]=image?sheet(side(image.width),side(image.height)):sheet(16,16)
+  if(cut){
+    // Множення шарами підмішувало б до напівпрозорих країв колір тла.
+    x.drawImage(image,0,0,c.width,c.height)
+    const all=x.getImageData(0,0,c.width,c.height),d=all.data,tint=[1,3,5].map(i=>parseInt(color.slice(i,i+2),16)/255)
+    for(let i=0;i<d.length;i++)if(i%4<3)d[i]*=tint[i%4]
+    x.putImageData(all,0,0)
+    return png(c)
+  }
   x.fillStyle=color;x.fillRect(0,0,c.width,c.height)
   if(image){x.globalCompositeOperation='multiply';x.drawImage(image,0,0,c.width,c.height)}
-  return c.toDataURL('image/png').split(',')[1]
+  return png(c)
+}
+// Гра бере колір і прозорість із двох різних текстур. Колір країв продовжено під прозорі місця, щоб не було облямівки.
+function split(image,color){
+  const [c,x]=sheet(image.width,image.height),[w,h]=[c.width,c.height]
+  x.drawImage(image,0,0)
+  const all=x.getImageData(0,0,w,h),d=all.data,tint=[1,3,5].map(i=>parseInt(color.slice(i,i+2),16)/255)
+  const alpha=Uint8Array.from({length:w*h},(_,i)=>d[i*4+3]),done=alpha.map(v=>v>127?1:0)
+  for(let turn=0;turn<8;turn++){
+    const ready=done.slice()
+    for(let y=0;y<h;y++)for(let q=0;q<w;q++){
+      const i=y*w+q
+      if(ready[i])continue
+      let n=0,sum=[0,0,0]
+      for(const [e,r] of [[q-1,y],[q+1,y],[q,y-1],[q,y+1]])if(e>=0&&r>=0&&e<w&&r<h&&ready[r*w+e]){n++;for(let k=0;k<3;k++)sum[k]+=d[(r*w+e)*4+k]}
+      if(n){for(let k=0;k<3;k++)d[i*4+k]=sum[k]/n;done[i]=1}
+    }
+  }
+  for(let i=0;i<w*h;i++){for(let k=0;k<3;k++)d[i*4+k]=done[i]?d[i*4+k]*tint[k]:0;d[i*4+3]=255}
+  x.putImageData(all,0,0)
+  const result={image:png(c)}
+  for(let i=0;i<w*h;i++){d[i*4]=d[i*4+1]=d[i*4+2]=alpha[i]}
+  x.putImageData(all,0,0)
+  return {...result,mask:png(c)}
+}
+// Модель людини стає в позу героя: руки, ноги й голова сходяться з його кістками.
+function poseFor(root,human,hero){
+  root.updateMatrixWorld(true)
+  const world=o=>o.getWorldPosition(new THREE.Vector3()),raw=Object.fromEntries(Object.entries(human).map(([k,o])=>[k,world(o)]))
+  if(!isHuman(raw))return null
+  // Ліва рука має бути з боку +X: одні програми повертають модель обличчям до -Z, інші до +Z.
+  const side=raw.leftUpperArm.clone().sub(raw.rightUpperArm),spin=new THREE.Matrix4().makeRotationY(Math.atan2(side.z,side.x))
+  const at=Object.fromEntries(Object.entries(raw).map(([k,v])=>[k,v.applyMatrix4(spin).toArray()]))
+  at.floor=new THREE.Box3().setFromObject(root,true).min.y
+  const fit=fitHuman(at,hero)
+  if(!fit)return null
+  const names=new Map(Object.entries(human).filter(([k])=>fit.place[k]).map(([k,o])=>[o,k]))
+  const owner=o=>{for(let p=o;p;p=p.parent)if(names.has(p))return names.get(p);return 'hips'}
+  return (o,flat,normal,count)=>{
+    const joints=new Uint16Array(count*4),weights=new Float32Array(count*4),p=new THREE.Vector3(),q=new THREE.Vector3(),m=new THREE.Matrix4(),n3=new THREE.Matrix3()
+    const {skinIndex:j,skinWeight:w}=o.geometry.attributes,skinned=o.isSkinnedMesh&&j&&w,near=skinned?o.skeleton.bones.map(owner):[owner(o)]
+    const rest=skinned&&o.skeleton.bones.map((b,i)=>new THREE.Matrix4().multiplyMatrices(b.matrixWorld,o.skeleton.boneInverses[i]).elements)
+    const source=o.geometry.attributes.normal
+    for(let i=0;i<count;i++){
+      const list=[],sum=new Array(16).fill(0)
+      if(skinned)for(let k=0;k<4;k++){
+        const v=w.getComponent(i,k),b=j.getComponent(i,k)
+        if(v>0&&near[b]){list.push([near[b],v]);for(let e=0;e<16;e++)sum[e]+=v*rest[b][e]}
+      }
+      const all=list.reduce((s,x)=>s+x[1],0)
+      if(!all){list.length=0;list.push([skinned?'hips':near[0],1])}
+      else for(const x of list)x[1]/=all
+      p.fromArray(flat,i*3).applyMatrix4(spin)
+      if(source){
+        q.fromBufferAttribute(source,i)
+        n3.getNormalMatrix(all?m.fromArray(sum):o.matrixWorld);q.applyMatrix3(n3).normalize().transformDirection(spin)
+      }else q.set(0,1,0)
+      const made=moveVertex(fit,p.toArray(),q.toArray(),list)
+      flat.set(made.at,i*3);normal.set(made.normal,i*3)
+      made.bones.forEach(([b,v],k)=>{joints[i*4+k]=b;weights[i*4+k]=v})
+    }
+    return {joints,weights}
+  }
 }
 // Нерухома копія чужої моделі: поза й розміри вже враховані у вершинах.
-function flatten(root){
+function flatten(root,pose,heroNames){
   root.updateMatrixWorld(true)
-  const out=[],p=new THREE.Vector3()
+  const out=[],p=new THREE.Vector3(),names=pose?heroNames:[]
   root.traverse(o=>{
     if(!o.isMesh||!o.geometry.attributes.position)return
     let g=o.geometry.clone()
@@ -37,23 +113,49 @@ function flatten(root){
     for(let i=0;i<at.count;i++)o.getVertexPosition(i,p).applyMatrix4(o.matrixWorld).toArray(flat,i*3)
     const skinned=o.isSkinnedMesh||o.morphTargetInfluences?.length
     if(g.attributes.normal&&!skinned)g.attributes.normal.applyNormalMatrix(new THREE.Matrix3().getNormalMatrix(o.matrixWorld))
+    const count=at.count,turned=new Float32Array(count*3),posed=pose?.(o,flat,turned,count)
     g.setAttribute('position',new THREE.BufferAttribute(flat,3))
-    if(!g.attributes.normal||skinned)g.computeVertexNormals()
-    const count=at.count,all=g.index?Uint32Array.from(g.index.array):Uint32Array.from({length:count-count%3},(_,i)=>i)
+    if(posed&&g.attributes.normal)g.setAttribute('normal',new THREE.BufferAttribute(turned,3))
+    else if(!g.attributes.normal||skinned)g.computeVertexNormals()
+    const all=g.index?Uint32Array.from(g.index.array):Uint32Array.from({length:count-count%3},(_,i)=>i)
     if(o.matrixWorld.determinant()<0)for(let i=0;i<all.length;i+=3)[all[i+1],all[i+2]]=[all[i+2],all[i+1]]
+    // Власні ваги моделі стануть у пригоді, якщо її кістки названо так само, як у героя.
+    let own=posed
+    if(!pose&&o.isSkinnedMesh){
+      const {skinIndex:j,skinWeight:w}=g.attributes,joints=new Uint16Array(count*4),weights=new Float32Array(count*4)
+      const place=o.skeleton.bones.map(b=>{const n=b.userData.name||b.name;if(!names.includes(n))names.push(n);return names.indexOf(n)})
+      for(let i=0;i<count;i++){
+        const sum=[0,1,2,3].reduce((s,k)=>s+w.getComponent(i,k),0)||1
+        for(let k=0;k<4;k++){weights[i*4+k]=w.getComponent(i,k)/sum;if(weights[i*4+k])joints[i*4+k]=place[j.getComponent(i,k)]}
+      }
+      own={joints,weights}
+    }
     const groups=Array.isArray(o.material)&&g.groups.length?g.groups:[{start:0,count:all.length,materialIndex:0}]
     for(const part of groups){
       const m=[o.material].flat()[part.materialIndex]||{},map=m.map,uv=new Float32Array(count*2),source=g.attributes[map?.channel?'uv'+map.channel:'uv'],q=new THREE.Vector2()
       if(map)map.updateMatrix()
       if(source)for(let i=0;i<count;i++){q.fromBufferAttribute(source,i);if(map)q.applyMatrix3(map.matrix);q.toArray(uv,i*2)}
+      const cut=!!map&&(m.alphaTest>0||m.transparent),two=m.side===THREE.DoubleSide
       const index=all.slice(part.start,part.start+part.count),normal=new Float32Array(count*3)
       for(let i=0;i<count;i++)p.fromBufferAttribute(g.attributes.normal,i).normalize().toArray(normal,i*3)
-      if(index.length)out.push({position:encode(flat),normal:encode(normal),uv:encode(uv),index:encode(index),image:paint(map?.image,m.color?'#'+m.color.getHexString():'#ffffff')})
+      if(!index.length)continue
+      // VRM тримає всі вершини одним списком на десятки частин, тому кожна частина бере лише свої.
+      const place=new Map(),short=index.map(i=>{if(!place.has(i))place.set(i,place.size);return place.get(i)}),used=[...place.keys()]
+      const take=(a,n)=>{const b=new a.constructor(used.length*n);used.forEach((from,to)=>{for(let k=0;k<n;k++)b[to*n+k]=a[from*n+k]});return encode(b)}
+      out.push({position:take(flat,3),normal:take(normal,3),uv:take(uv,2),index:encode(short),image:paint(map?.image,m.color?'#'+m.color.getHexString():'#ffffff',cut),...cut&&{cut},...two&&{two},...own&&{joints:take(own.joints,4),weights:take(own.weights,4)}})
     }
     g.dispose()
   })
   if(!out.length)throw Error(t('У файлі немає 3D-моделі.'))
-  return out
+  return {data:out,names}
+}
+// Чи всі кістки, які справді ведуть модель, є в цього героя.
+function fits(names,data,hero){
+  return names.length>0&&data.every(m=>{
+    if(!m.joints)return false
+    const joints=new Uint16Array(bytes(m.joints)),weights=new Float32Array(bytes(m.weights))
+    return joints.every((j,i)=>!weights[i]||hero.includes(names[j]))
+  })
 }
 
 export function createWorkshop({scene,camera,canvas,controls,pause,still,move,load,saved,store,status}){
@@ -75,7 +177,7 @@ export function createWorkshop({scene,camera,canvas,controls,pause,still,move,lo
       g.setIndex(new THREE.BufferAttribute(new Uint32Array(bytes(m.index)),1))
       const image=new Image();image.src='data:image/png;base64,'+m.image;await image.decode()
       const map=new THREE.Texture(image);map.flipY=false;map.colorSpace=THREE.SRGBColorSpace;map.wrapS=map.wrapT=THREE.RepeatWrapping;map.needsUpdate=true
-      return {geometry:g,map}
+      return {geometry:g,map,cut:m.cut,two:m.two,own:m.joints&&{joints:new Uint16Array(bytes(m.joints)),weights:new Float32Array(bytes(m.weights))}}
     })))
     return templates.get(item.data)
   }
@@ -91,19 +193,23 @@ export function createWorkshop({scene,camera,canvas,controls,pause,still,move,lo
   async function make(item){
     const o=new THREE.Group()
     o.userData.item=item
-    for(const {geometry:g,map} of await geometry(item))o.add(new THREE.Mesh(g,new THREE.MeshStandardMaterial({map,metalness:.1})))
+    for(const {geometry:g,map,cut,two,own} of await geometry(item)){
+      const mesh=new THREE.Mesh(g,new THREE.MeshStandardMaterial({map,metalness:.1,alphaTest:cut?.5:0,side:two?THREE.DoubleSide:THREE.FrontSide}))
+      if(own&&item.names)mesh.userData.own={...own,names:item.names}
+      o.add(mesh)
+    }
     new THREE.Matrix4().fromArray(item.matrix).decompose(o.position,o.quaternion,o.scale)
     look(o)
     return o
   }
   function drop(o){o.removeFromParent();o.traverse(m=>m.material?.dispose())}
   // Стан деталі: простий список, який однаково підходить для скасування, збереження й експорту.
-  const state=r=>({hide:r.hide,...r.whole&&{bend:r.bend},objects:r.anchor.children.map(o=>{o.updateMatrix();return {...o.userData.item,matrix:o.matrix.toArray()}})})
+  const state=r=>({hide:r.hide,...r.whole&&{bend:r.bend,keep:r.keep},objects:r.anchor.children.map(o=>{o.updateMatrix();return {...o.userData.item,matrix:o.matrix.toArray()}})})
   async function restore(r,s){
     const made=await Promise.all(s.objects.map(make))
     ;[...r.anchor.children].forEach(drop)
     if(made.length)r.anchor.add(...made)
-    r.hide=s.hide;if(r.whole)r.bend=s.bend!==false
+    r.hide=s.hide;if(r.whole){r.bend=s.bend!==false;r.keep=!!s.keep}
     if(r===rig)preview()
   }
   function remember(){
@@ -145,10 +251,10 @@ export function createWorkshop({scene,camera,canvas,controls,pause,still,move,lo
     for(const m of meshes){m.geometry.computeBoundingBox();box.union(m.geometry.boundingBox)}
     rigs.set(file,{file,bone:main.userData.bones[i],anchor,meshes,box,hide:false,past:[],future:[],now:{hide:false,objects:[]},dirty:false})
   }
-  async function open(next,file0,body,parts){
+  async function open(next,file0,body,parts,weapons=[]){
     close()
     hero=next
-    prepareHero(file0,body,parts.map(p=>p.root))
+    prepareHero(file0,body,parts.map(p=>p.root),parts.filter(p=>weapons.includes(p.file)).map(p=>p.root))
     for(const {file,root} of parts)prepare(file,root)
     const mine=rigs
     for(const [file,r] of rigs)if(saved()[file]){
@@ -178,12 +284,18 @@ export function createWorkshop({scene,camera,canvas,controls,pause,still,move,lo
     else if(rig)$('modelPart').value=file
     preview();panel()
   }
+  const suits=item=>!!rig.whole&&fits(item.names,item.data,rig.names)
   async function add(item,fit){
     if(!rig)return
+    const matched=!!item.names&&suits(item)
+    if(!matched&&item.names)item={...item,names:undefined,data:item.data.map(({joints,weights,...m})=>m)}
     const r=rig,size=r.box.getSize(new THREE.Vector3()),middle=r.box.getCenter(new THREE.Vector3()),max=Math.max(size.x,size.y,size.z)||1
     const o=await make({color:'#ffffff',shine:.3,glow:0,matrix:new THREE.Matrix4().toArray(),...item})
     if(r!==rig){drop(o);return}
-    if(fit&&r.whole){
+    if(matched){
+      // Модель уже зроблено під скелет цього героя, тому вона стоїть на своєму місці.
+      r.bend=r.keep=true
+    }else if(fit&&r.whole){
       // Нове тіло стає на місце героя: той самий зріст, ноги на підлозі.
       const own=new THREE.Box3().setFromObject(o),s=own.getSize(new THREE.Vector3()),k=size.y/(s.y||1),c=own.getCenter(new THREE.Vector3())
       o.scale.setScalar(k);o.position.set(middle.x-c.x*k,r.box.min.y-own.min.y*k,middle.z-c.z*k)
@@ -197,11 +309,15 @@ export function createWorkshop({scene,camera,canvas,controls,pause,still,move,lo
     if(!rig)return
     status(t('Завантажую модель…'))
     try{
-      const {root,name,done}=await load(files)
-      let data
-      try{data=flatten(root)}finally{done()}
-      await add({type:'model',name:name.replace(/\.\w+$/,'').slice(0,60),data},true)
-      status(t('Модель додано. Постав її на місце й натисни «Додати до мода».'))
+      const {root,name,human,done}=await load(files),r=rig
+      let data,names,pose
+      try{
+        if(r.whole&&human)pose=poseFor(root,human,{names:r.names,parents:r.parents,positions:r.positions,floor:0})
+        ;({data,names}=flatten(root,pose,r.names))
+      }finally{done()}
+      if(r!==rig)return
+      await add({type:'model',name:name.replace(/\.\w+$/,'').slice(0,60),data,...names.length&&{names}},true)
+      status(pose?t('Модель сама стала на кістки героя. Натисни «Перевірити в русі», а потім «Додати до мода».'):r.whole&&human?t('Модель додано, але підігнати її під цього героя не вдалося: він не схожий на людину. Постав її вручну.'):t('Модель додано. Постав її на місце й натисни «Додати до мода».'))
     }catch(e){status(e.message)}
   }
   function remove(){if(chosen){const o=chosen;choose(null);drop(o);remember()}}
@@ -216,7 +332,7 @@ export function createWorkshop({scene,camera,canvas,controls,pause,still,move,lo
   // Вершини сітки там, де їх поставили: у просторі моделі героя.
   function placed(o,m){
     const a=m.geometry.attributes,n=a.position.count,source=m.geometry.index.array,p=new THREE.Vector3()
-    const out={position:new Float32Array(n*3),normal:new Float32Array(n*3),index:Uint32Array.from(source)}
+    const out={own:m.userData.own,position:new Float32Array(n*3),normal:new Float32Array(n*3),index:Uint32Array.from(source)}
     const normal=new THREE.Matrix3().getNormalMatrix(o.matrix)
     for(let i=0;i<n;i++){
       p.fromBufferAttribute(a.position,i).applyMatrix4(o.matrix).toArray(out.position,i*3)
@@ -233,10 +349,11 @@ export function createWorkshop({scene,camera,canvas,controls,pause,still,move,lo
       const {color,shine,glow}=o.userData.item
       o.updateMatrix()
       for(const m of o.children){
-        const image=paint(m.material.map?.image,color),key=[image,shine,glow].join(),part=placed(o,m),uv=m.geometry.attributes.uv
+        const cut=m.material.alphaTest>0,two=m.material.side===THREE.DoubleSide
+        const style=cut?split(m.material.map.image,color):{image:paint(m.material.map?.image,color)},key=[style.image,style.mask,shine,glow,two].join(),part=placed(o,m),uv=m.geometry.attributes.uv
         // Вбудовані фігури three.js рахують V знизу, а glTF і гра — згори.
         part.uv=Float32Array.from({length:uv.count*2},(_,i)=>i%2?m.material.map?uv.getY(i>>1):1-uv.getY(i>>1):uv.getX(i>>1))
-        if(!groups.has(key))groups.set(key,{image,shine,glow,parts:[]})
+        if(!groups.has(key))groups.set(key,{...style,shine,glow,...two&&{two},parts:[]})
         groups.get(key).parts.push(part)
         triangles+=part.index.length/3
       }
@@ -258,7 +375,15 @@ export function createWorkshop({scene,camera,canvas,controls,pause,still,move,lo
     })
   }
   // Кістки для нового тіла. Усі сітки рахуються разом: рука може складатися з кількох матеріалів.
-  function follow(r,parts){
+  function follow(r,all){
+    for(const p of all)if(r.bend&&p.own){
+      const place=p.own.names.map(n=>Math.max(0,r.names.indexOf(n)))
+      p.joints=p.own.joints.map(j=>place[j]);p.weights=p.own.weights
+    }
+    const parts=all.filter(p=>!r.bend||!p.own)
+    if(parts.length)attach(r,parts)
+  }
+  function attach(r,parts){
     const size=parts.reduce((n,p)=>n+p.position.length,0),position=new Float32Array(size),index=[]
     let at=0
     for(const p of parts){position.set(p.position,at);for(const i of p.index)index.push(i+at/3);at+=p.position.length}
@@ -274,12 +399,15 @@ export function createWorkshop({scene,camera,canvas,controls,pause,still,move,lo
       p.joints=all.joints.slice(at,at+n);p.weights=all.weights.slice(at,at+n);at+=n
     }
   }
-  function prepareHero(file,body,items){
-    const meshes=[],all=[],box=new THREE.Box3(),names=[],inverses=[],bones=[],cloud={position:[],joints:[],weights:[]}
+  function prepareHero(file,body,items,weapons){
+    const meshes=[],all=[],armed=[],box=new THREE.Box3(),names=[],inverses=[],bones=[],cloud={position:[],joints:[],weights:[]}
     body.traverse(o=>{
       if(!o.isSkinnedMesh)return
       all.push(o)
-      for(let p=o;p;p=p.parent)if(items.includes(p))return
+      for(let p=o;p;p=p.parent){
+        if(weapons.includes(p))armed.push(o)
+        if(items.includes(p))return
+      }
       meshes.push(o)
     })
     if(!meshes.length||!items.length)return
@@ -299,7 +427,7 @@ export function createWorkshop({scene,camera,canvas,controls,pause,still,move,lo
     const anchor=new THREE.Group()
     body.add(anchor)
     const parents=bones.map(b=>{let p=b.parent;while(p&&!bones.includes(p))p=p.parent;return bones.indexOf(p)})
-    rigs.set(file,{file,whole:true,bend:true,names,limb:limbs(names,parents),root:Math.max(0,bones.findIndex(b=>!bones.includes(b.parent))),skeleton:new THREE.Skeleton(bones,inverses),cloud,anchor,body,meshes:all,box,hide:false,past:[],future:[],now:{hide:false,bend:true,objects:[]},dirty:false})
+    rigs.set(file,{file,whole:true,bend:true,keep:false,armed,names,parents,positions:inverses.map(m=>new THREE.Vector3().setFromMatrixPosition(m.clone().invert()).toArray()),limb:limbs(names,parents),root:Math.max(0,bones.findIndex(b=>!bones.includes(b.parent))),skeleton:new THREE.Skeleton(bones,inverses),cloud,anchor,body,meshes:all,box,hide:false,past:[],future:[],now:{hide:false,bend:true,keep:false,objects:[]},dirty:false})
   }
   // У русі показується нова сітка на кістках героя, а під час правки — самі фігури.
   let shown=null,moving=false
@@ -333,11 +461,12 @@ export function createWorkshop({scene,camera,canvas,controls,pause,still,move,lo
     for(const r of rigs.values()){
       r.anchor.visible=!!r.whole===whole&&!shown
       if(!r.whole===!whole)for(const m of r.meshes){
-        m.visible=!r.hide&&!shown
+        const kept=whole&&r.keep&&r.armed.includes(m)
+        m.visible=kept||!r.hide&&!shown
         for(const x of [m.material].flat()){
           x.userData.plain??={transparent:x.transparent,opacity:x.opacity,alphaTest:x.alphaTest,depthWrite:x.depthWrite}
           Object.assign(x,x.userData.plain)
-          if(whole&&full)Object.assign(x,{transparent:true,opacity:.22,alphaTest:x.alphaTest*.22,depthWrite:false})
+          if(whole&&full&&!kept)Object.assign(x,{transparent:true,opacity:.22,alphaTest:x.alphaTest*.22,depthWrite:false})
           x.needsUpdate=true
         }
       }
@@ -352,7 +481,7 @@ export function createWorkshop({scene,camera,canvas,controls,pause,still,move,lo
       const s=state(r)
       if(r.whole&&!s.objects.length)throw Error(t('Спершу додай свою модель або фігуру.'))
       if(!s.hide&&!s.objects.length)throw Error(t('Додай фігуру чи модель або сховай оригінал.'))
-      await store({...saved(),[r.file]:{hero:hero.key,name:hero.name,...s,build:r.whole?{file:r.file,hero:hero.key,names:r.names,meshes:bake(r)}:{file:r.file,bone:r.bone,hide:s.hide,meshes:bake(r)}}})
+      await store({...saved(),[r.file]:{hero:hero.key,name:hero.name,...s,build:r.whole?{file:r.file,hero:hero.key,names:r.names,...r.keep&&{keep:true},meshes:bake(r)}:{file:r.file,bone:r.bone,hide:s.hide,meshes:bake(r)}}})
       r.dirty=false;mark(r)
       status(r.whole?t('Героя замінено. Натисни «Зібрати VPK», щоб отримати файл.'):t('Деталь додано до мода. Натисни «Зібрати VPK», щоб отримати файл.'))
     }catch(e){status(e.name==='QuotaExceededError'?t('Не вистачає місця у браузері.'):e.message)}
@@ -390,7 +519,8 @@ export function createWorkshop({scene,camera,canvas,controls,pause,still,move,lo
     $('modeHero').classList.toggle('active',whole);$('modeItem').classList.toggle('active',!whole)
     $('itemBox').hidden=whole;$('heroBox').hidden=!whole
     $('hideText').textContent=whole?t('Сховати справжнього героя'):t('Сховати оригінальну модель')
-    $('modelBend').checked=!!rig.bend
+    $('modelBend').checked=!!rig.bend;$('modelKeep').checked=!!rig.keep;$('modelKeep').disabled=whole&&!rig.armed.length
+    $('addAnime').hidden=hero?.key!=='huskar'
     $('workTry').textContent=playing?t('■ Назад до правки'):t('▶ Перевірити в русі')
     const eye=(shown,label,act)=>{
       const b=document.createElement('button')
@@ -451,6 +581,14 @@ export function createWorkshop({scene,camera,canvas,controls,pause,still,move,lo
   $('modeHero').onclick=()=>pick([...rigs.values()].find(r=>r.whole).file)
   $('modeItem').onclick=()=>{if(rig.whole)pick(firstItem())}
   $('modelBend').onchange=e=>{rig.bend=e.target.checked;remember()}
+  $('modelKeep').onchange=e=>{rig.keep=e.target.checked;remember()}
+  $('addAnime').onclick=async()=>{
+    try{
+      const response=await fetch('/examples/anime-huskar.glb')
+      if(!response.ok)throw Error(t('Не вдалося прочитати модель.'))
+      await own([new File([await response.blob()],'anime-huskar.glb')])
+    }catch(e){status(e.message)}
+  }
   $('workTry').onclick=()=>{if(moving)still();else{choose(null);move()}}
   $('modelPart').onchange=e=>pick(e.target.value)
   $('addModel').onclick=$('addHero').onclick=()=>$('addModelFile').click()

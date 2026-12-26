@@ -78,6 +78,7 @@ export function modelLibrary({game,pak,cache,vrf,heroes}){
     const wear=(items[key]||[]).filter(i=>!/persona|summon|ability|taunt|courier|ward|voice|loading|action/.test(i.slot)).map(i=>i.model)
     return [...new Set([body,...wear])].filter(Boolean).map(f=>f.toLowerCase()+'_c').filter(modelPath)
   }
+  const weapons=async key=>((await load())[key]||[]).filter(i=>/weapon/.test(i.slot)).map(i=>i.model.toLowerCase()+'_c')
   const jobs=new Map()
   // Перший показ героя триває кілька секунд, далі модель береться з кешу.
   async function prepare(key){
@@ -97,7 +98,7 @@ export function modelLibrary({game,pak,cache,vrf,heroes}){
     }finally{fs.rmSync(temp,{recursive:true,force:true,maxRetries:3})}
   }
   return {
-    parts,
+    parts,weapons,
     // Замінювати дозволено лише стандартні речі героїв.
     async replaceable(){return new Set(Object.values(await load()).flat().map(i=>i.model.toLowerCase()+'_c').filter(modelPath))},
     hero(key){
