@@ -1,0 +1,66 @@
+:root{--mint:#71edc3;--ink:#13212b;--paper:#f6faf9;--soft:#50616b;--line:#cbd9d5;--spear:#a8301d}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--paper);color:var(--ink);font:400 1.0625rem/1.6 Onest,"Segoe UI",sans-serif}
+.wrap{width:min(1200px,100% - 2.5rem);margin-inline:auto}
+h1,h2,.brand{font-family:Unbounded,"Segoe UI",sans-serif;text-wrap:balance}
+h1{font-weight:700;font-size:clamp(2.1rem,4.7vw,4rem);line-height:1.08;letter-spacing:-.03em;margin:0 0 1.5rem}
+h2{font-weight:500;font-size:clamp(1.4rem,2.5vw,2.05rem);line-height:1.2;letter-spacing:-.02em;margin:0 0 1rem}
+h3{font-size:1.125rem;line-height:1.35;margin:0 0 .35rem}
+p{margin:0 0 1rem;max-width:60ch}
+a{color:inherit;text-underline-offset:.2em}
+:focus-visible{outline:3px solid var(--spear);outline-offset:3px}
+.field{background:var(--mint);overflow:hidden}
+.top{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:.5rem 1.5rem;padding-block:1.25rem}
+.brand{display:flex;align-items:center;gap:.65rem;font-weight:700;text-decoration:none}
+.top nav{display:flex;gap:1.25rem}
+.top nav a{text-decoration:none;padding-block:.4rem}
+.top nav a:hover,.top nav [aria-current]{text-decoration:underline;text-decoration-thickness:2px}
+.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.12fr);align-items:center;gap:1rem;padding-block:2.5rem 3.5rem}
+.lead{font-size:1.2rem;max-width:36rem}
+.actions{display:flex;flex-wrap:wrap;align-items:center;gap:1rem 1.5rem;margin-block:1.75rem 1.25rem}
+.get{background:var(--ink);color:#fff;font-weight:600;text-decoration:none;padding:.95rem 1.5rem;border-radius:6px}
+.get:hover{background:#263b49}
+.unpack{font-weight:600;max-width:30rem;margin:0}
+.actor{margin:0 -4rem 0 0;text-align:center}
+.actor img{display:block;width:100%;height:auto}
+.clips{display:inline-flex;margin-top:1rem;border:2px solid var(--ink);border-radius:6px;overflow:hidden}
+.clips button{font:600 1rem/1 Onest,"Segoe UI",sans-serif;color:var(--ink);background:none;border:0;padding:.85rem 1.15rem;cursor:pointer}
+.clips button[aria-pressed=true]{background:var(--ink);color:#fff}
+.clips button:focus-visible{outline-offset:-5px}
+.actor figcaption{margin-top:.75rem}
+.rows{padding-block:6rem 2rem}
+.rows article{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:3rem;align-items:start;margin-bottom:5rem}
+.rows img{width:100%;height:auto;border-radius:8px;background:var(--ink)}
+.more{padding-bottom:6rem}
+.more dl{display:grid;grid-template-columns:repeat(3,1fr);gap:1.75rem 3rem;margin:2rem 0 0}
+dt{font-weight:600}
+dd{margin:0;color:var(--soft)}
+.start{background:var(--ink);color:#fff;padding-block:5rem}
+.start ol{list-style:none;counter-reset:step;padding:0;margin:2.5rem 0;display:grid;grid-template-columns:repeat(4,1fr);gap:2.5rem}
+.start li{counter-increment:step}
+.start li::before{content:counter(step);display:block;font:500 2.5rem/1 Unbounded,"Segoe UI",sans-serif;color:var(--mint);margin-bottom:1rem}
+.start li p{color:#c3d1d8;margin:0}
+.start .get{background:var(--mint);color:var(--ink)}
+.start .get:hover{background:#9af5d7}
+.start .actions{margin-bottom:0}
+.start :focus-visible{outline-color:#fff}
+.faq{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:3rem;padding-block:6rem 4rem}
+details{border-bottom:1px solid var(--line)}
+summary{font-weight:600;font-size:1.125rem;padding-block:1rem;cursor:pointer}
+details p{color:var(--soft)}
+footer{color:var(--soft);font-size:.95rem;padding-bottom:3rem}
+footer p{margin:0 0 .25rem;max-width:none}
+@media(max-width:860px){
+  .hero,.rows article,.faq{grid-template-columns:minmax(0,1fr);gap:1.5rem}
+  .hero{padding-block:1rem 2.5rem}
+  .actor{margin:1rem 0 0}
+  .rows{padding-block:4rem 1rem}.rows article{margin-bottom:3.5rem}
+  .more{padding-bottom:4rem}.more dl,.start ol{grid-template-columns:repeat(2,1fr);gap:1.75rem}
+  .faq{padding-block:4rem 3rem}
+}
+@media(max-width:520px){
+  .top nav{gap:1rem}
+  .more dl,.start ol{grid-template-columns:1fr}
+}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}

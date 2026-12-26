@@ -4,7 +4,7 @@
 
 <p align="center">A Dota 2 mod editor for Windows: icons, portraits, voice lines, sounds, menu background and 3D models.<br>Make your own Dota 2 skins and mods: edit everything in your browser and export a VPK.</p>
 
-<p align="center"><b><a href="https://github.com/masuo2/DotaCraft/releases/latest">Download</a></b> · <a href="docs/guide.md">Guide (Ukrainian)</a> · <a href="README.md">Українська</a></p>
+<p align="center"><b><a href="https://github.com/masuo2/DotaCraft/releases/latest">Download</a></b> · <a href="https://masuo2.github.io/DotaCraft/en/">Website</a> · <a href="docs/guide.md">Guide (Ukrainian)</a> · <a href="README.md">Українська</a></p>
 
 > [!IMPORTANT]
 > **Unpack the archive first, or DotaCraft will not start.** Right-click the ZIP → “Extract All”, open the unpacked folder and run `DotaCraft.cmd` there. It does not work from inside the archive.

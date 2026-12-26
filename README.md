@@ -6,7 +6,7 @@
 
 <p align="center"><i>Dota 2 mod editor and custom skin maker for Windows. <a href="README.en.md">Read in English</a>.</i></p>
 
-<p align="center"><b><a href="https://github.com/masuo2/DotaCraft/releases/latest">Завантажити</a></b> · <a href="docs/guide.md">Посібник</a> · <a href="README.en.md">English</a></p>
+<p align="center"><b><a href="https://github.com/masuo2/DotaCraft/releases/latest">Завантажити</a></b> · <a href="https://masuo2.github.io/DotaCraft/">Сайт</a> · <a href="docs/guide.md">Посібник</a> · <a href="README.en.md">English</a></p>
 
 > [!IMPORTANT]
 > **Спочатку розпакуй архів, інакше DotaCraft не запуститься.** Натисни на ZIP правою кнопкою → «Видобути все», відкрий розпаковану папку і вже там запусти `DotaCraft.cmd`. Прямо з архіву він не працює.
