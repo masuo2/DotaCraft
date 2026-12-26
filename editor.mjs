@@ -861,8 +861,41 @@ if(mod){
   $('openModSounds').onclick=()=>openPack(sound)
 }
 
+// 3D-перегляд. Бібліотека завантажується під час першого відкриття.
+let viewer=null
+const modModels=(mod?.files||[]).filter(f=>f.endsWith('.vmdl_c'))
+$('openModels').onclick=async()=>{
+  const mine=++requestId
+  $('openModels').disabled=true
+  try{
+    viewer??=(await import('./viewer.mjs')).createViewer({loadMod:()=>rest.packs[0]})
+    if(mine!==requestId)return
+    $('start').hidden=true;$('modelStudio').hidden=$('back').hidden=false
+    $('back').title=t('Назад до головного меню')
+    viewer.start();window.scrollTo(0,0)
+  }catch{projectStatus(t('3D-перегляд не запустився. Перевір, чи ввімкнено WebGL у браузері.'))}
+  finally{$('openModels').disabled=false}
+}
+$('modelHero').replaceChildren(new Option(t('Вибери героя'),''),...heroes.map(h=>new Option(h.name,h.key)))
+$('modelHero').disabled=!layout.models
+$('modelHero').onchange=e=>{
+  const h=heroes.find(h=>h.key===e.target.value)
+  if(h){$('modelMod').value='';viewer.hero(h.key,h.name)}
+}
+$('modelModBox').hidden=!modModels.length||!rest||!layout.models
+$('modelMod').replaceChildren(new Option(t('Вибери модель'),''),...modModels.map(f=>new Option(f.replace(/^models\//,'').replace('.vmdl_c',''),f)))
+$('modelMod').onchange=e=>{if(e.target.value){$('modelHero').value='';viewer.fromMod(e.target.value)}}
+async function ownModel(files){if(await viewer.own(files))$('modelHero').value=$('modelMod').value=''}
+$('importModel').onclick=()=>$('modelFile').click()
+$('modelFile').onchange=async e=>{const files=[...e.target.files];e.target.value='';if(files.length)await ownModel(files)}
+// Файл, кинутий повз полотно, не має замінити собою сторінку редактора.
+$('modelStudio').ondragover=e=>{e.preventDefault();$('modelStage').classList.add('drop')}
+$('modelStudio').ondragleave=()=>$('modelStage').classList.remove('drop')
+$('modelStudio').ondrop=e=>{e.preventDefault();$('modelStage').classList.remove('drop');if(e.dataTransfer.files.length)ownModel(e.dataTransfer.files)}
+
 let requestId=0
 function leave(){
+  viewer?.stop();$('modelStudio').hidden=true
   if(pack){
     if(!voice.leave())return
     pack=null;$('announcerBar').hidden=true

@@ -1,3 +1,6 @@
+import fs from 'node:fs'
+import os from 'node:os'
+import {fileURLToPath} from 'node:url'
 import {spawn} from 'node:child_process'
 import {createHash} from 'node:crypto'
 import {createServer} from 'node:net'
@@ -128,4 +131,59 @@ export async function launchChrome(exe,profile){
     if(child.exitCode===null)child.kill()
     await closed
   }}
+}
+
+const root=fileURLToPath(new URL('..',import.meta.url))
+const chromeExe=[process.env.CHROME,'C:/Program Files/Google/Chrome/Application/chrome.exe',
+  'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe'].find(f=>f&&fs.existsSync(f))
+export const dota=process.env.DOTA_GAME||['D:/steam','C:/Program Files (x86)/Steam','D:/SteamLibrary','E:/SteamLibrary','F:/SteamLibrary','G:/SteamLibrary']
+  .map(s=>s+'/steamapps/common/dota 2 beta/game').find(g=>fs.existsSync(g+'/dota/pak01_dir.vpk'))
+export const missing=!chromeExe?'немає Chrome':!dota?'немає Dota 2':
+  !fs.existsSync(path.join(dota,'bin/win64/resourcecompiler.exe'))?'немає Workshop Tools':false
+
+// Один сервер і один Chrome на файл тестів, окрема сторінка на сценарій.
+export async function startEditor(){
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'dotacraft-test-')),port=await freePort(),origin='http://127.0.0.1:'+port
+  let log='',chrome
+  const server=spawn(process.execPath,['server.mjs'],{cwd:root,env:{...process.env,NO_OPEN:'1',DOTACRAFT_PORT:String(port)},windowsHide:true})
+  for(const s of [server.stdout,server.stderr])s.on('data',b=>log+=b)
+  async function close(){
+    await chrome?.close()
+    if(server.exitCode===null){
+      const closed=new Promise(r=>server.once('close',r))
+      server.kill();await closed
+    }
+    fs.rmSync(dir,{recursive:true,force:true,maxRetries:10,retryDelay:200})
+  }
+  try{
+    await until(async()=>{
+      if(server.exitCode!==null)throw Error('Сервер не запустився\n'+log)
+      return fetch(origin+'/dotacraft/status').then(r=>r.ok,()=>false)
+    },'сервер',180000)
+    chrome=await launchChrome(chromeExe,path.join(dir,'profile'))
+  }catch(e){await close();throw e}
+  async function page(name){
+    const folder=path.join(dir,name)
+    fs.mkdirSync(folder)
+    const p=await chrome.open(origin,folder)
+    await p.go()
+    // Єдиний завершений файл у папці сценарію.
+    p.download=async()=>{
+      const file=await until(()=>fs.readdirSync(folder).find(f=>!f.endsWith('.crdownload')),'завантаження',15000)
+      const full=path.join(folder,file)
+      let size=-1
+      await until(()=>{const now=fs.statSync(full).size,same=now>0&&now===size;size=now;return same},'повний файл')
+      const data=fs.readFileSync(full)
+      fs.unlinkSync(full)
+      return data
+    }
+    p.build=async()=>{
+      await p.click('build')
+      const status=await p.see("(s=>/готовий|Помилка/.test(s)&&s)(document.querySelector('#startStatus').textContent)",150000)
+      assert.match(status,/готовий/,status+'\n'+log)
+      return readVpk(await p.download())
+    }
+    return p
+  }
+  return {dir,origin,page,close}
 }

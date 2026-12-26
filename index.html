@@ -164,6 +164,10 @@ select{background:#1c2734;color:inherit;padding:7px;border-radius:6px;max-width:
 .faces #grid{grid-template-columns:repeat(auto-fit,minmax(115px,1fr))}
 .faces .tile span{min-height:48px}
 .mods .tile img,.mods .tile canvas,.mods figure img,.mods figure canvas{aspect-ratio:auto;object-fit:contain;max-height:220px}.mods .tile img,.mods .tile canvas{height:104px}
+#modelStudio{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:18px;width:min(1500px,96vw);margin:18px auto}#modelStudio[hidden]{display:none}
+#modelStage{position:relative;height:calc(100vh - 120px);min-height:380px;border:1px solid var(--line);border-radius:14px;overflow:hidden}#modelStage.drop{border-color:var(--mint)}#modelStage canvas{width:100%;height:100%;display:block;touch-action:none;cursor:grab}#modelStage.loading canvas{opacity:.35}
+#modelSide h2{margin:4px 0 10px;overflow-wrap:anywhere}#modelSide select,#modelSide>button,#modelSide input[type=range]{width:100%;max-width:none}#modelSide>button{margin-top:12px}#modelSide .tools{flex-wrap:wrap;margin:10px 0}#modelSide .checks{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0}#modelSide .checks label{justify-content:flex-start;gap:8px;margin:0}#modelStatus{color:var(--mint);overflow-wrap:anywhere}
+@media(max-width:860px){#modelStudio{grid-template-columns:1fr}#modelStage{height:55vh}}
 #modContents{border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin-top:18px}#modContents h2{margin:0;font-size:20px}#modContents .tools{margin:12px 0}
 #modFiles details{border-top:1px solid var(--line)}#modFiles summary{cursor:pointer;padding:9px 2px}#modFiles pre{max-height:240px;overflow:auto;margin:0 0 10px;padding:10px;background:#080b10;border-radius:8px;font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere}
 @media(max-width:760px){#sections{grid-template-columns:1fr}.characterHead img{width:75px}#characterTabs button{padding:8px}}
@@ -178,6 +182,7 @@ select{background:#1c2734;color:inherit;padding:7px;border-radius:6px;max-width:
 <button id="openKills"><span class="cover word">RAMPAGE!</span><strong>Серії вбивств</strong><small id="killsCount">Запис та імпорт</small></button>
 <button id="openAnnouncer"><span class="cover wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span><strong>Коментатор</strong><small id="announcerCount">Запис та імпорт</small></button>
 <button id="openCursors"><span class="cover" id="cursorCover"></span><strong>Курсори</strong><small id="cursorCount">Імпорт PNG та малювання</small></button>
+<button id="openModels"><span class="cover word">3D</span><strong>3D-моделі</strong><small id="modelCount">Герої Dota 2 та власні .glb</small></button>
 </div>
 <p id="startStatus" role="status">Завантаження каталогу…</p>
 <section id="modContents" hidden>
@@ -187,6 +192,22 @@ select{background:#1c2734;color:inherit;padding:7px;border-radius:6px;max-width:
 <div id="modFiles"></div>
 <small>Моделі, ефекти, текстури й тексти тут лише для перегляду. У VPK вони ввійдуть без змін.</small>
 </section>
+</section>
+<section id="modelStudio" hidden>
+<div id="modelStage"><canvas id="modelCanvas" aria-label="3D-модель"></canvas></div>
+<div id="modelSide">
+<small>3D-ПЕРЕГЛЯД</small><h2 id="modelName">3D-моделі</h2>
+<label for="modelHero">Герой Dota 2</label><select id="modelHero"></select>
+<div id="modelModBox" hidden><label for="modelMod">Модель з імпортованого мода</label><select id="modelMod"></select></div>
+<button id="importModel">Відкрити свою модель (.glb, .gltf)</button><input id="modelFile" type="file" accept=".glb,.gltf,.bin,.png,.jpg,.jpeg,.webp" multiple hidden>
+<p id="modelStatus" role="status">Вибери героя, відкрий свою модель або перетягни файл сюди.</p>
+<label for="modelClip">Анімація</label><select id="modelClip" disabled></select>
+<div class="tools"><button id="modelPlay" disabled>❚❚ Пауза</button><button id="modelFit" disabled>Показати всю</button><button id="modelShot" disabled>Зберегти PNG</button></div>
+<label for="modelSpeed">Швидкість</label><input id="modelSpeed" type="range" min="10" max="200" value="100">
+<label for="modelLight">Світло</label><input id="modelLight" type="range" min="10" max="300" value="100">
+<div class="checks"><label><input id="modelSpin" type="checkbox">Обертати</label><label><input id="modelGrid" type="checkbox" checked>Підлога</label><label><input id="modelWire" type="checkbox">Сітка моделі</label><label><input id="modelBones" type="checkbox">Кістки</label><label><input id="modelBack" type="color" value="#141b24">Тло</label></div>
+<small id="modelInfo"></small>
+</div>
 </section>
 <section id="heroPicker" hidden>
 <div class="row"><h2><span id="pickerTitle">Вибери героя</span> <small id="heroCount"></small></h2><button id="myHeroes">У моді · 0</button></div>
@@ -306,4 +327,5 @@ select{background:#1c2734;color:inherit;padding:7px;border-radius:6px;max-width:
 <div class="row" style="margin-top:24px"><button id="reset">Скинути</button><button id="save">Додати до мода</button></div>
 <footer><span id="status" role="status">Зміни зберігаються в цьому браузері</span><button id="remove" hidden>Вилучити</button></footer>
 </article></main>
+<script type="importmap">{"imports":{"three":"/vendor/three/three.module.js"}}</script>
 <script type="module" src="/editor.mjs" onerror="document.getElementById('startStatus').textContent='Редактор не завантажився. Закрий вікно сервера DotaCraft і знову запусти DotaCraft.cmd. · The editor did not load. Close the DotaCraft server window and run DotaCraft.cmd again. · Редактор не загрузился. Закрой окно сервера DotaCraft и снова запусти DotaCraft.cmd.'"></script></html>

@@ -4,68 +4,20 @@ import {describe,test,before,after} from 'node:test'
 import assert from 'node:assert/strict'
 import {spawn,spawnSync} from 'node:child_process'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {decodeProject} from '../projects.mjs'
 import {pack} from '../vpk.mjs'
-import {freePort,launchChrome,readVpk,until,wav} from './helpers.mjs'
+import {dota,freePort,missing,readVpk,startEditor,until,wav} from './helpers.mjs'
 
 const root=fileURLToPath(new URL('..',import.meta.url))
-const chromeExe=[process.env.CHROME,'C:/Program Files/Google/Chrome/Application/chrome.exe',
-  'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe'].find(f=>f&&fs.existsSync(f))
-const dota=process.env.DOTA_GAME||['D:/steam','C:/Program Files (x86)/Steam','D:/SteamLibrary','E:/SteamLibrary','F:/SteamLibrary','G:/SteamLibrary']
-  .map(s=>s+'/steamapps/common/dota 2 beta/game').find(g=>fs.existsSync(g+'/dota/pak01_dir.vpk'))
-const missing=!chromeExe?'немає Chrome':!dota?'немає Dota 2':
-  !fs.existsSync(path.join(dota,'bin/win64/resourcecompiler.exe'))?'немає Workshop Tools':false
 const ffmpeg=process.env.FFMPEG||'ffmpeg'
 const noVideo=spawnSync(ffmpeg,['-version'],{windowsHide:true}).status!==0&&'немає FFmpeg'
 
 describe('редактор',{skip:missing,concurrency:true,timeout:240000},()=>{
-  let dir,server,chrome,origin,log=''
-  before(async()=>{
-    dir=fs.mkdtempSync(path.join(os.tmpdir(),'dotacraft-test-'))
-    const port=await freePort()
-    origin='http://127.0.0.1:'+port
-    server=spawn(process.execPath,['server.mjs'],{cwd:root,env:{...process.env,NO_OPEN:'1',DOTACRAFT_PORT:String(port)},windowsHide:true})
-    for(const s of [server.stdout,server.stderr])s.on('data',b=>log+=b)
-    await until(async()=>{
-      if(server.exitCode!==null)throw Error('Сервер не запустився\n'+log)
-      return fetch(origin+'/dotacraft/status').then(r=>r.ok,()=>false)
-    },'сервер',180000)
-    chrome=await launchChrome(chromeExe,path.join(dir,'profile'))
-  })
-  after(async()=>{
-    await chrome?.close()
-    if(server&&server.exitCode===null){
-      const closed=new Promise(r=>server.once('close',r))
-      server.kill();await closed
-    }
-    if(dir)fs.rmSync(dir,{recursive:true,force:true,maxRetries:10,retryDelay:200})
-  })
-  async function page(name){
-    const folder=path.join(dir,name)
-    fs.mkdirSync(folder)
-    const p=await chrome.open(origin,folder)
-    await p.go()
-    // Єдиний завершений файл у папці сценарію.
-    p.download=async()=>{
-      const file=await until(()=>fs.readdirSync(folder).find(f=>!f.endsWith('.crdownload')),'завантаження',15000)
-      const full=path.join(folder,file)
-      let size=-1
-      await until(()=>{const now=fs.statSync(full).size,same=now>0&&now===size;size=now;return same},'повний файл')
-      const data=fs.readFileSync(full)
-      fs.unlinkSync(full)
-      return data
-    }
-    p.build=async()=>{
-      await p.click('build')
-      const status=await p.see("(s=>/готовий|Помилка/.test(s)&&s)(document.querySelector('#startStatus').textContent)",150000)
-      assert.match(status,/готовий/,status+'\n'+log)
-      return readVpk(await p.download())
-    }
-    return p
-  }
+  let editor,dir,origin,page
+  before(async()=>{editor=await startEditor();({dir,origin,page}=editor)})
+  after(()=>editor?.close())
 
   test('API віддає каталог і відхиляє чужі запити',async()=>{
     const get=p=>fetch(origin+p).then(r=>r.json())

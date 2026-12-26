@@ -1,0 +1,203 @@
+// 3D-перегляд моделей. Завантажується лише тоді, коли відкрито цей розділ.
+import * as THREE from 'three'
+import {OrbitControls} from './vendor/three/controls/OrbitControls.js'
+import {GLTFLoader} from './vendor/three/loaders/GLTFLoader.js'
+import {RoomEnvironment} from './vendor/three/environments/RoomEnvironment.js'
+import {t,fromServer} from './i18n.mjs'
+
+const $=id=>document.getElementById(id)
+
+export function createViewer({loadMod}){
+  const canvas=$('modelCanvas'),stage=$('modelStage')
+  const renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:true})
+  renderer.setPixelRatio(Math.min(devicePixelRatio,2))
+  renderer.toneMapping=THREE.ACESFilmicToneMapping
+  const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(35,1,.01,1000),controls=new OrbitControls(camera,canvas)
+  controls.enableDamping=true
+  const generator=new THREE.PMREMGenerator(renderer),room=new RoomEnvironment()
+  scene.environment=generator.fromScene(room,.04).texture
+  room.dispose();generator.dispose()
+  const sun=new THREE.DirectionalLight('#fff',2)
+  sun.position.set(3,5,4);scene.add(sun)
+  const timer=new THREE.Timer()
+  let model=null,mixer=null,action=null,clips=[],grid=null,bones=null,ticket=0,title='',front=1
+  const status=text=>$('modelStatus').textContent=text
+
+  function resize(){
+    const w=stage.clientWidth,h=stage.clientHeight
+    if(!w||!h)return
+    renderer.setSize(w,h,false)
+    camera.aspect=w/h;camera.updateProjectionMatrix()
+  }
+  new ResizeObserver(resize).observe(stage)
+  function frame(time){
+    timer.update(time)
+    controls.autoRotate=$('modelSpin').checked
+    controls.update()
+    mixer?.update(timer.getDelta()*Number($('modelSpeed').value)/100)
+    renderer.render(scene,camera)
+  }
+  function dispose(root){
+    root?.traverse(o=>{
+      o.geometry?.dispose();o.skeleton?.dispose()
+      for(const m of [o.material].flat().filter(Boolean)){
+        for(const v of Object.values(m))if(v?.isTexture){v.source?.data?.close?.();v.dispose()}
+        m.dispose()
+      }
+    })
+  }
+  function clear(){
+    mixer?.stopAllAction()
+    for(const o of [model,grid,bones])if(o){scene.remove(o);dispose(o)}
+    model=mixer=action=grid=bones=null;clips=[]
+  }
+  // Файл користувача не має права звертатися в мережу: лише власні дані та вибрані поруч файли.
+  async function parse(buffer,near=new Map()){
+    const manager=new THREE.LoadingManager()
+    let missing=0
+    manager.setURLModifier(url=>{
+      if(/^(blob|data):/.test(url))return url
+      const file=near.get(decodeURIComponent(url).split(/[\\/]/).pop().toLowerCase())
+      if(file)return file
+      missing++
+      return 'data:,'
+    })
+    try{return {...await new GLTFLoader(manager).parseAsync(buffer,''),missing}}
+    catch(e){
+      if(/DRACO|meshopt|KTX2/i.test(e.message))throw Error(t('Модель стиснена. Експортуй її без стиснення Draco, Meshopt і KTX2.'))
+      if(missing)throw Error(t('Бракує файлів моделі. Вибери .gltf разом із .bin і текстурами або експортуй .glb.'))
+      throw Error(t('Не вдалося прочитати модель.'))
+    }
+  }
+  // Речі героя мають кістки з тими самими назвами, тому рухаються разом із тілом.
+  function wear(body,item){
+    const joints=new Map()
+    body.traverse(o=>{if(o.isBone&&!joints.has(o.name))joints.set(o.name,o)})
+    item.updateMatrixWorld(true)
+    const own=[],swap=new Map()
+    item.traverse(o=>{if(o.isBone)own.push(o)})
+    for(const b of own)if(joints.has(b.name))swap.set(b,joints.get(b.name))
+    for(const b of own)if(!swap.has(b)&&swap.has(b.parent))swap.get(b.parent).add(b)
+    item.traverse(o=>{if(o.isSkinnedMesh)o.skeleton.bones=o.skeleton.bones.map(b=>swap.get(b)||b)})
+    body.add(item)
+  }
+  function fit(){
+    if(!model)return
+    model.updateMatrixWorld(true)
+    const box=new THREE.Box3().setFromObject(model,true)
+    if(box.isEmpty())return
+    const size=box.getSize(new THREE.Vector3()),center=box.getCenter(new THREE.Vector3()),r=size.length()/2||1
+    const distance=r/Math.sin(THREE.MathUtils.degToRad(camera.fov/2))/Math.min(1,camera.aspect)
+    camera.near=distance/200;camera.far=distance*50;camera.updateProjectionMatrix()
+    camera.position.copy(center).add(new THREE.Vector3(.45*front,.2,1).normalize().multiplyScalar(distance))
+    controls.target.copy(center);controls.minDistance=distance/40;controls.maxDistance=distance*8
+    controls.update()
+    if(grid){scene.remove(grid);dispose(grid)}
+    grid=new THREE.GridHelper(r*4,20,'#71edc3','#33404e')
+    grid.position.set(center.x,box.min.y,center.z);grid.visible=$('modelGrid').checked
+    scene.add(grid)
+  }
+  function play(){
+    const clip=clips[Number($('modelClip').value)]
+    mixer?.stopAllAction();action=null
+    // Без анімації кістки повертаються в початкову позу.
+    model?.traverse(o=>{if(o.isSkinnedMesh)o.skeleton.pose()})
+    if(clip&&mixer){action=mixer.clipAction(clip);action.reset().play()}
+    $('modelPlay').disabled=!action
+    pauseLabel()
+  }
+  function pauseLabel(){$('modelPlay').textContent=action?.paused?t('▶ Грати'):t('❚❚ Пауза')}
+  function look(){
+    model?.traverse(o=>{for(const m of [o.material].flat().filter(Boolean))m.wireframe=$('modelWire').checked})
+    if(grid)grid.visible=$('modelGrid').checked
+    if(bones)bones.visible=$('modelBones').checked
+    const light=Number($('modelLight').value)/100
+    scene.environmentIntensity=light;sun.intensity=2*light
+    stage.style.background=$('modelBack').value
+  }
+  function show(name,parts,missing){
+    clear()
+    title=name
+    const [body,...items]=parts
+    model=body.scene
+    for(const item of items)wear(model,item.scene)
+    clips=body.animations||[]
+    let triangles=0,vertices=0,meshes=0
+    const materials=new Set(),joints=new Set()
+    model.traverse(o=>{
+      if(o.isBone)joints.add(o)
+      if(!o.isMesh)return
+      o.frustumCulled=false;meshes++
+      const g=o.geometry
+      vertices+=g.attributes.position?.count||0
+      triangles+=(g.index?.count??g.attributes.position?.count??0)/3
+      for(const m of [o.material].flat())materials.add(m)
+    })
+    if(!meshes){clear();throw Error(t('У файлі немає 3D-моделі.'))}
+    scene.add(model)
+    bones=new THREE.SkeletonHelper(model);scene.add(bones)
+    if(clips.length)mixer=new THREE.AnimationMixer(model)
+    $('modelClip').replaceChildren(new Option(t('Без анімації'),''),...clips.map((c,i)=>new Option(c.name||'#'+(i+1),i)))
+    $('modelClip').disabled=!clips.length
+    const idle=clips.findIndex(c=>/^idle$/i.test(c.name))
+    $('modelClip').value=idle>=0?idle:''
+    play();look();mixer?.update(0);resize();fit()
+    for(const id of ['modelFit','modelShot'])$(id).disabled=false
+    $('modelName').textContent=name
+    $('modelInfo').textContent=t('Трикутників: {a} · вершин: {b} · матеріалів: {c} · кісток: {d} · анімацій: {e}',{a:Math.round(triangles),b:vertices,c:materials.size,d:joints.size,e:clips.length})
+    status(missing?t('Модель відкрито, але деяких текстур бракує. Вибери їх разом із файлом .gltf або експортуй .glb.'):t('Готово. Крути мишкою, наближай коліщатком, пересувай правою кнопкою.'))
+  }
+  // Новий вибір скасовує показ попереднього, якщо той ще завантажується.
+  async function open(name,read,side=1){
+    const mine=++ticket
+    status(t('Завантажую модель…'));stage.classList.add('loading')
+    try{
+      const {buffers,near}=await read()
+      const parts=[]
+      for(const buffer of buffers)parts.push(await parse(buffer,near))
+      if(mine!==ticket){parts.forEach(p=>dispose(p.scene));return}
+      front=side
+      show(name,parts,parts.some(p=>p.missing))
+    }catch(e){if(mine===ticket)status(e.message)}
+    finally{if(mine===ticket)stage.classList.remove('loading')}
+  }
+  const get=async(url,init)=>{
+    const response=await fetch(url,init)
+    if(!response.ok)throw Error(fromServer(await response.text()))
+    return response
+  }
+  const hero=(key,name)=>open(name,async()=>{
+    const list=await(await get('/model/'+key)).json()
+    return {buffers:await Promise.all(list.map(async(_,i)=>(await get('/model/'+key+'/'+i)).arrayBuffer()))}
+  },-2)
+  const fromMod=file=>open(file.split('/').pop().replace('.vmdl_c',''),async()=>({
+    buffers:[await(await get('/mod-model',{method:'POST',headers:{'X-Model':file},body:await loadMod()})).arrayBuffer()]
+  }),-2)
+  async function own(files){
+    const list=[...files],main=list.find(f=>/\.(glb|gltf)$/i.test(f.name))
+    if(!main){status(t('Вибери модель .glb або .gltf. У Blender: File → Export → glTF 2.0.'));return}
+    if(list.reduce((n,f)=>n+f.size,0)>300*1024*1024){status(t('Файли моделі більші за 300 МіБ.'));return}
+    const near=new Map(list.filter(f=>f!==main).map(f=>[f.name.toLowerCase(),URL.createObjectURL(f)]))
+    await open(main.name,async()=>({buffers:[await main.arrayBuffer()],near}))
+    for(const url of near.values())URL.revokeObjectURL(url)
+    return true
+  }
+  $('modelClip').onchange=play
+  $('modelPlay').onclick=()=>{if(action){action.paused=!action.paused;pauseLabel()}}
+  $('modelFit').onclick=fit
+  for(const id of ['modelWire','modelGrid','modelBones','modelLight','modelBack'])$(id).oninput=look
+  $('modelShot').onclick=()=>{
+    renderer.render(scene,camera)
+    canvas.toBlob(blob=>{
+      const a=document.createElement('a')
+      a.href=URL.createObjectURL(blob);a.download=title.replace(/[^\p{L}\p{N}_-]+/gu,'_')+'.png';a.click()
+      setTimeout(()=>URL.revokeObjectURL(a.href),60000)
+    })
+  }
+  look()
+  return {
+    hero,fromMod,own,
+    start(){resize();renderer.setAnimationLoop(frame)},
+    stop(){ticket++;stage.classList.remove('loading');renderer.setAnimationLoop(null)}
+  }
+}

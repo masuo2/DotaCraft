@@ -10,6 +10,7 @@ import {compileVoices} from '../voices.mjs'
 import {pack,unpack} from '../vpk.mjs'
 import {iconSize,modIcon,modSound} from '../importer.mjs'
 import {contents} from '../projects.mjs'
+import {defaultItems,embed,modelPath} from '../models.mjs'
 import {readVpk} from './helpers.mjs'
 import {announcerRows,announcers} from '../announcer.mjs'
 import {menuSources} from '../menu.mjs'
@@ -149,4 +150,25 @@ test('файли мода: безпечні назви та розподіл з�
   assert.ok(!iconSize(image(0,64))&&!iconSize(image(513,64))&&!iconSize(Buffer.from('ні')))
   const files=['maps/dota/a.vmdl_c','models/a.vmdl_c','models/a.vtex_c','panorama/images/items/a_png.vtex_c','particles/a.vpcf_c','sounds/a.vsnd_c','x.bin']
   assert.deepEqual(contents(files).map(([name,list])=>[name,list.length]),[['картинки',1],['звуки',1],['карта',1],['моделі',1],['ефекти',1],['текстури',1],['інше',1]])
+})
+
+test('3D-моделі: один файл із текстурами, стандартні речі та назви',()=>{
+  const make=json=>{
+    let text=Buffer.from(JSON.stringify(json));text=Buffer.concat([text,Buffer.alloc((4-text.length%4)%4,32)])
+    const bin=Buffer.from('12345678'),head=Buffer.alloc(20),mid=Buffer.alloc(8)
+    ;[0x46546c67,2,36+text.length,text.length,0x4e4f534a].forEach((v,i)=>head.writeUInt32LE(v,i*4))
+    mid.writeUInt32LE(8);mid.writeUInt32LE(0x004e4942,4)
+    return Buffer.concat([head,text,mid,bin])
+  }
+  const asked=[],glb=embed(make({asset:{version:'2.0'},buffers:[{byteLength:8}],bufferViews:[{buffer:0,byteLength:8}],images:[{uri:'../../a%20b.png'},{uri:'c.png'}]}),name=>{asked.push(name);return Buffer.from('PNG'+name)})
+  assert.deepEqual(asked,['a b.png','c.png'])
+  assert.equal(glb.readUInt32LE(8),glb.length)
+  const size=glb.readUInt32LE(12),json=JSON.parse(glb.toString('utf8',20,20+size)),bin=glb.subarray(28+size)
+  assert.equal(json.buffers[0].byteLength,bin.length)
+  assert.deepEqual(json.images.map(i=>[i.uri,bin.toString('utf8',json.bufferViews[i.bufferView].byteOffset,json.bufferViews[i.bufferView].byteOffset+json.bufferViews[i.bufferView].byteLength)]),[[undefined,'PNGa b.png'],[undefined,'PNGc.png']])
+  assert.ok(json.bufferViews.every(v=>!v.byteOffset||v.byteOffset%4===0))
+  const item=(id,prefab)=>'\n\t\t"'+id+'"\n\t\t{\n\t\t\t"prefab"\t\t"'+prefab+'"\n\t\t\t"item_slot"\t\t"head"\n\t\t\t"model_player"\t\t"models/'+id+'.vmdl"\n\t\t\t"used_by_heroes"\n\t\t\t{\n\t\t\t\t"npc_dota_hero_axe"\t\t"1"\n\t\t\t}\n\t\t}'
+  assert.deepEqual(defaultItems(item(1,'default_item')+item(2,'wearable')),{axe:[{slot:'head',model:'models/1.vmdl'}]})
+  assert.ok(modelPath('models/heroes/axe/axe.vmdl_c'))
+  for(const bad of ['../a.vmdl_c','models/../../a.vmdl_c','a.vmdl_c,b','C:/a.vmdl_c','models/a.vtex_c',undefined,'-o.vmdl_c '])assert.ok(!modelPath(bad),String(bad))
 })

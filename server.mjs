@@ -4,6 +4,7 @@ import {characters} from './character.mjs'
 import {announcers} from './announcer.mjs'
 import {transcode} from './movie.mjs'
 import {pack,unpack} from './vpk.mjs'
+import {modelLibrary} from './models.mjs'
 import {iconSize,importVpk,modIcon,modSound,readBody} from './importer.mjs'
 import {cursorLibrary} from './cursors.mjs'
 import {localBackgrounds} from './backgrounds.mjs'
@@ -115,6 +116,10 @@ const png=id=>path.join(cache,'panorama/images',assets.get(id)+'_png.png')
 try{characters({cache,pak,vrf,heroes,assets,voice})}
 catch(err){console.error(t('Кастомізація персонажа')+':',t(err.message))}
 
+let models
+try{models=modelLibrary({game,pak,cache,vrf,heroes})}
+catch(err){console.warn(t('3D-моделі недоступні'),t(err.message))}
+layout.models=!!models
 // Load the entire gallery before browsing, including the last row.
 const gallery=JSON.stringify(Object.fromEntries(list.map(id=>[
   id,'data:image/png;base64,'+fs.readFileSync(png(id),'base64')
@@ -189,12 +194,26 @@ const server=createServer(async(req,res)=>{
       const found=await importVpk(await readBody(req),{assets,png,voice,vrf,cache})
       return res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'}).end(JSON.stringify(found))
     }
+    if(models&&req.url.startsWith('/model/')){
+      const [key,part]=req.url.slice(7).split('/')
+      if(part===undefined){
+        const list=await models.hero(key)
+        return res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'}).end(JSON.stringify(list))
+      }
+      const glb=models.part(key,part)
+      return glb?res.writeHead(200,{'Content-Type':'model/gltf-binary','Cache-Control':'no-store'}).end(glb):res.writeHead(404).end()
+    }
+    if(models&&req.url==='/mod-model'&&req.method==='POST'&&req.headers.origin===url){
+      const glb=await models.fromMod(await readBody(req),req.headers['x-model'])
+      return res.writeHead(200,{'Content-Type':'model/gltf-binary'}).end(glb)
+    }
+    if(/^\/vendor\/three\/(\w+\/)?[\w.]+\.js$/.test(req.url)&&fs.existsSync('.'+req.url))return res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'no-cache'}).end(fs.readFileSync('.'+req.url))
     if(req.url==='/dotacraft/status')return res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'}).end(JSON.stringify({app:'DotaCraft',pid:process.pid,version}))
     if(req.url==='/voices')return res.end(JSON.stringify(voice?.groups||{}))
     if(req.url.startsWith('/listen/')&&voice)return voice.preview(req.url.slice(8),res)
     if(req.url.startsWith('/base-voice/')&&voice)return voice.preview(req.url.slice(12),res,true)
     if(req.url==='/recording.mjs')return res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'no-store'}).end(fs.readFileSync('recording.mjs'))
-    if(['/projects.mjs','/i18n.mjs'].includes(req.url))return res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'no-store'}).end(fs.readFileSync(req.url.slice(1)))
+    if(['/projects.mjs','/i18n.mjs','/viewer.mjs'].includes(req.url))return res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'no-store'}).end(fs.readFileSync(req.url.slice(1)))
     if(req.url==='/portraits')return res.end(portraits)
     if(req.url.startsWith('/wall/')||req.url.startsWith('/movie/'))return walls.serve(req.url,res)
     if(req.url.startsWith('/skills/')){
