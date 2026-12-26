@@ -6,6 +6,9 @@
 
 <p align="center"><b><a href="https://github.com/masuo2/DotaCraft/releases/latest">Download</a></b> · <a href="docs/guide.md">Guide (Ukrainian)</a> · <a href="README.md">Українська</a></p>
 
+> [!IMPORTANT]
+> **Unpack the archive first, or DotaCraft will not start.** Right-click the ZIP → “Extract All”, open the unpacked folder and run `DotaCraft.cmd` there. It does not work from inside the archive.
+
 ![A custom model in place of Axe](docs/replaced.png)
 
 ## Features
@@ -27,8 +30,8 @@ Everything runs on your computer at 127.0.0.1. The original game files are not c
 
 You need Windows 10 or 11 and Dota 2 on Steam.
 
-1. Download the ZIP from the [releases page](https://github.com/masuo2/DotaCraft/releases/latest) and unpack the whole archive.
-2. Run `DotaCraft.cmd`. The first launch downloads the tools you are missing (up to 200 MB) and opens the editor.
+1. Download the ZIP from the [releases page](https://github.com/masuo2/DotaCraft/releases/latest) and **unpack the whole archive**: right-click → “Extract All”.
+2. Run `DotaCraft.cmd` in the unpacked folder. The first launch downloads the tools you are missing (up to 200 MB) and opens the editor.
 3. If a Steam window opens, enable **Dota 2 Workshop Tools DLC** in the DLC tab of Dota 2 properties. The editor runs without it but cannot build a VPK.
 4. Pick a section, change something, add it to the mod and build the VPK.
 

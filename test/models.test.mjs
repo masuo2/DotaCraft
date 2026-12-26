@@ -174,7 +174,7 @@ describe('3D-перегляд',{skip:missing,timeout:240000},()=>{
     const p=await page('anime'),body='models/heroes/huskar/huskar.vmdl_c'
     const status=text=>p.see(text+".test(document.querySelector('#modelStatus').textContent)",60000)
     await p.click('openSkills');await p.click('hero-huskar');await p.click('tabModel');await status('/Готово/')
-    await p.see("!document.querySelector('#workPanel').hidden");await p.click('addAnime');await status('/Модель додано/')
+    await p.see("!document.querySelector('#workPanel').hidden");await p.click('addAnime');await status('/сама стала на кістки/')
     assert.equal(await p.run("document.querySelector('#modelKeep').checked"),true)
     await p.click('workSave');await status('/Героя замінено/')
     const {build,objects}=(await p.run("new Promise(ok=>{const r=indexedDB.open('ItemTint');r.onsuccess=()=>{r.result.transaction('project').objectStore('project').get('models').onsuccess=e=>ok(e.target.result)}})"))[body]

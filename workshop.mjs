@@ -317,7 +317,7 @@ export function createWorkshop({scene,camera,canvas,controls,pause,still,move,lo
       }finally{done()}
       if(r!==rig)return
       await add({type:'model',name:name.replace(/\.\w+$/,'').slice(0,60),data,...names.length&&{names}},true)
-      status(pose?t('Модель сама стала на кістки героя. Натисни «Перевірити в русі», а потім «Додати до мода».'):r.whole&&human?t('Модель додано, але підігнати її під цього героя не вдалося: він не схожий на людину. Постав її вручну.'):t('Модель додано. Постав її на місце й натисни «Додати до мода».'))
+      status(pose||suits({names,data})?t('Модель сама стала на кістки героя. Натисни «Перевірити в русі», а потім «Додати до мода».'):r.whole&&human?t('Модель додано, але підігнати її під цього героя не вдалося: він не схожий на людину. Постав її вручну.'):t('Модель додано. Постав її на місце й натисни «Додати до мода».'))
     }catch(e){status(e.message)}
   }
   function remove(){if(chosen){const o=chosen;choose(null);drop(o);remember()}}
