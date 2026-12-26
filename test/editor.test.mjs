@@ -232,25 +232,44 @@ describe('редактор',{skip:missing,concurrency:true,timeout:240000},()=>{
     const own=await p.build()
     // Файл, якого редактор не знає, і зіпсована іконка мають зберегтися побайтово.
     const model=Buffer.from('чужа модель'),damaged=Buffer.from('не текстура')
-    fs.writeFileSync(mod,pack([...own,['models/heroes/axe/axe.vmdl_c',model],['panorama/images/items/blink_png.vtex_c',damaged]]))
+    // Арканна іконка й власний звук автора: справжні ресурси під назвами, яких немає в каталозі.
+    const hook='panorama/images/spellicons/pudge/arcana/hook_png.vtex_c',claw='panorama/images/spellicons/pudge/arcana/claw_png.vtex_c',shout='sounds/weapons/hero/axe/custom_shout.vsnd_c'
+    const icon=own.get('panorama/images/items/rapier_png.vtex_c'),audio=[...own].find(([f])=>f.endsWith('.vsnd_c'))[1]
+    const extra=[[hook,icon],[claw,icon],[shout,audio],['models/heroes/axe/axe.vmdl_c',model],['panorama/images/items/blink_png.vtex_c',damaged]]
+    fs.writeFileSync(mod,pack([...own,...extra]))
 
     await p.click('projects');await p.file('projectFile',mod)
     await p.see("/Імпортовано/.test(document.querySelector('#projectsStatus').textContent)",60000)
-    assert.match(await p.run("document.querySelector('#projectsStatus').textContent"),/«Чужий мод».*не редагує: 2/)
+    assert.match(await p.run("document.querySelector('#projectsStatus').textContent"),/«Чужий мод».*Файлів у моді: \d+ \(картинки 5, звуки 2, моделі 1/)
     // Експорт у .dotacraft теж містить решту файлів мода.
     await p.idle();await p.run("[...document.querySelectorAll('.project')].at(-1).querySelector('[data-action=export]').click()")
     const exported=await decodeProject(new Blob([await p.download()]))
-    assert.deepEqual([Object.keys(exported.items),exported.rest.count,Object.keys(exported.recordings).length,exported.menu.hideTop,exported.menu.hideBottom,!!exported.menu.photo],[['rapier'],2,1,true,false,true])
+    assert.deepEqual([Object.keys(exported.items),exported.rest.count,Object.keys(exported.recordings).length,exported.menu.hideTop,exported.menu.hideBottom,!!exported.menu.photo],[['rapier'],5,1,true,false,true])
+    assert.deepEqual([Object.keys(exported.mod.icons).sort(),Object.keys(exported.mod.sounds),exported.mod.files.length],[['mod:spellicons/pudge/arcana/claw','mod:spellicons/pudge/arcana/hook'],['sounds/weapons/hero/axe/custom_shout'],own.size+5])
     await p.idle();await p.run("window.beforeMove=true;[...document.querySelectorAll('.project')].at(-1).querySelector('[data-action=open]').click()")
-    await p.see("!window.beforeMove&&/предмети 1 .*звуки 1 .*меню · інші файли 2/.test(document.querySelector('#startStatus')?.textContent)")
+    await p.see("!window.beforeMove&&/^Для правки готово · предмети 1 · звуки 1 · меню$/.test(document.querySelector('#startStatus')?.textContent)")
+    assert.match(await p.run("document.querySelector('#modContents').hidden+document.querySelector('#modFiles').textContent"),/^false[^]*моделі · 1models\/heroes\/axe\/axe\.vmdl_c/)
     await p.click('openItems');await p.click('rapier-tile')
     const after=await picture()
     assert.equal(after.length,before.length)
     assert.ok(after.reduce((n,v,i)=>n+Math.abs(v-before[i]),0)/after.length<6,'іконка змінилася')
     await p.click('back')
     const again=await p.build()
-    assert.deepEqual([...again.keys()].sort(),[...own.keys(),'models/heroes/axe/axe.vmdl_c','panorama/images/items/blink_png.vtex_c'].sort())
-    assert.ok(again.get('models/heroes/axe/axe.vmdl_c').equals(model)&&again.get('panorama/images/items/blink_png.vtex_c').equals(damaged))
+    assert.deepEqual([...again.keys()].sort(),[...own.keys(),...extra.map(([f])=>f)].sort())
+    for(const [file,data] of extra)assert.ok(again.get(file).equals(data),'без правок змінився '+file)
+    // Пропущені каталогом іконка і звук редагуються, а сусідні файли мода лишаються як були.
+    await p.click('openModIcons');assert.equal(await p.run("document.querySelectorAll('.tile').length"),2)
+    await p.click('mod:spellicons/pudge/arcana/hook-tile');await p.click('save')
+    await p.see("document.querySelector('#save').textContent==='Оновити в моді'")
+    await p.click('back');await p.click('openModSounds')
+    assert.match(await p.run("document.querySelector('#originalVoice').src"),/^blob:/)
+    await p.see("document.querySelector('#originalVoice').duration>.1")
+    await p.file('voiceFile',sound);await p.see("!document.querySelector('#saveVoice').disabled");await p.click('saveVoice')
+    await p.see("/Збережено для VPK/.test(document.querySelector('#voiceStatus').textContent)");await p.click('back')
+    assert.equal(await p.run("document.querySelector('#startStatus').textContent"),'Для правки готово · предмети 1 · іконки мода 1 · звуки 2 · меню')
+    const changed=await p.build()
+    assert.deepEqual([...changed.keys()].sort(),[...again.keys()].sort())
+    assert.deepEqual(extra.map(([f,data])=>changed.get(f).equals(data)),[false,true,false,true,true])
     // Власна правка важливіша за файл імпортованого мода.
     await p.click('openItems');await p.click('blink-tile');await p.click('save')
     await p.see("document.querySelector('#save').textContent==='Оновити в моді'")

@@ -36,13 +36,22 @@ export function base64(blob){
     reader.readAsDataURL(blob)
   })
 }
-export async function voiceEditor(storage,refresh){
+export async function voiceEditor(storage,refresh,modSounds={}){
   let soundMode=false,pack=null,rows=[]
   // Пояснення до технічних імен файлів коментатора.
   const parts=[[/_(yr|your)(_|\d|$)/,t('твоя команда')],[/_(enm|enemy)(_|\d|$)/,t('вороги')],[/_(rad|radiant)(_|\d|$)/,'Radiant'],[/_dire(_|\d|$)/,'Dire'],
     [/_top(_|\d|$)/,t('верхня лінія')],[/_mid(_|\d|$)/,t('центр')],[/_bot(_|\d|$)/,t('нижня лінія')]]
   const place=name=>pack?parts.filter(([re])=>re.test(name)).map(([,text])=>text+' · ').join(''):''
   const groups=await(await fetch('/voices')).json()
+  // Звуки імпортованого мода: розділ на кожну папку, оригінал береться з самого мода.
+  const folders=new Map()
+  for(const id of Object.keys(modSounds).sort()){
+    const label=id.split('/').slice(1,-1).join(' / ')||'sounds'
+    if(!folders.has(label))folders.set(label,{label,lines:[],ruCount:0})
+    folders.get(label).lines.push(id)
+  }
+  if(folders.size)groups['mod:sounds']=[...folders.values()]
+  let modUrl
   const hasRu=h=>groups[h.key]?.some(g=>g.ruCount>0)
   const ruTotal=Object.values(groups).filter(rows=>rows.some(g=>g.ruCount)).length
   const valid=new Set(Object.values(groups).flatMap(rows=>rows.flatMap(g=>g.lines)))
@@ -81,16 +90,18 @@ export async function voiceEditor(storage,refresh){
   }
   function selectLine(){
     stopAudio()
-    const localized=soundMode||input.selectedIndex<group.ruCount
-    $('originalLabel').textContent=soundMode?t('Оригінальний звук'):localized?t('Оригінал Dota 2 · RU'):t('У російському архіві немає цього варіанта')
+    const inMod=pack?.kind==='mod',localized=soundMode||inMod||input.selectedIndex<group.ruCount
+    $('originalLabel').textContent=inMod?t('Оригінал із мода'):soundMode?t('Оригінальний звук'):localized?t('Оригінал Dota 2 · RU'):t('У російському архіві немає цього варіанта')
     $('baseVoice').hidden=localized
     original.hidden=!localized
     original.removeAttribute('src')
-    if(localized)original.src=(soundMode?'/base-voice/':'/listen/')+input.value
+    if(modUrl)URL.revokeObjectURL(modUrl)
+    modUrl=inMod?URL.createObjectURL(modSounds[input.value]):''
+    if(localized)original.src=modUrl||(soundMode?'/base-voice/':'/listen/')+input.value
     original.load()
     $('wholeGroup').checked=false
     display(saved[input.value])
-    $('soundHelp').textContent=soundMode?t('Один файл може звучати в кількох діях. Заміна діє скрізь, де використано цей файл.'):pack?t('Звучить, лише якщо в Dota 2 вибрано цей набір.'):t('Гра вибирає репліки з кількох варіантів. Для деяких героїв це звуки або свист.')
+    $('soundHelp').textContent=inMod?t('Звук автора мода. Без заміни він увійде у VPK таким самим.'):soundMode?t('Один файл може звучати в кількох діях. Заміна діє скрізь, де використано цей файл.'):pack?t('Звучить, лише якщо в Dota 2 вибрано цей набір.'):t('Гра вибирає репліки з кількох варіантів. Для деяких героїв це звуки або свист.')
     status(group.shared?t('Цей звук також використовують інші герої. Заміна торкнеться і їх.'):t('Варіант {n} з {total} · зміни почують лише у твоєму клієнті.',{n:input.selectedIndex+1,total:group.lines.length}))
   }
   $('baseVoice').onclick=()=>{
@@ -118,7 +129,7 @@ export async function voiceEditor(storage,refresh){
       b.onclick=()=>{if(g!==row&&discard())choose(row)}
       return b
     }))
-    input.replaceChildren(...g.lines.map((k,i)=>new Option((saved[k]?'✓ ':'')+(i<g.ruCount?'RU':t('Без RU'))+' · '+(i+1)+' · '+place(k.split('/').pop())+k.split('/').pop(),k)))
+    input.replaceChildren(...g.lines.map((k,i)=>new Option((saved[k]?'✓ ':'')+(pack?.kind==='mod'?'':(i<g.ruCount?'RU':t('Без RU'))+' · ')+(i+1)+' · '+place(k.split('/').pop())+k.split('/').pop(),k)))
     input.value=id
     input.dataset.prev=id
     $('wholeLabel').textContent=t('Усі варіанти дії «{name}» ({n})',{name:t(g.label),n:g.lines.length})

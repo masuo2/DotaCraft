@@ -8,6 +8,8 @@ import {catalog,shopSections} from '../catalog.mjs'
 import {checkVideo} from '../movie.mjs'
 import {compileVoices} from '../voices.mjs'
 import {pack,unpack} from '../vpk.mjs'
+import {iconSize,modIcon,modSound} from '../importer.mjs'
+import {contents} from '../projects.mjs'
 import {readVpk} from './helpers.mjs'
 import {announcerRows,announcers} from '../announcer.mjs'
 import {menuSources} from '../menu.mjs'
@@ -135,4 +137,16 @@ test('VPK: читання, запис і відмова від пошкодже�
   for(let n=0;n<vpk.length-48;n++)assert.throws(()=>unpack(vpk.subarray(0,n)),/пошкоджений/,String(n))
   const split=Buffer.from(vpk);split.writeUInt16LE(0,split.indexOf(Buffer.from([0xff,0x7f])))
   assert.throws(()=>unpack(split),/кількох файлів/)
+})
+
+test('файли мода: безпечні назви та розподіл за видами',()=>{
+  assert.equal(modIcon('panorama/images/spellicons/pudge/arcana/hook_png.vtex_c'),'mod:spellicons/pudge/arcana/hook')
+  assert.equal(modSound('sounds/vo/kez/whatthedif.vsnd_c'),'sounds/vo/kez/whatthedif')
+  for(const name of ['../../x','items/../../x','C:/x','items/nul','items/a b','items/x"); }','/x','x'])assert.equal(modIcon('panorama/images/'+name+'_png.vtex_c'),'',name)
+  for(const id of ['sounds/../x','music/x','sounds/con/x','sounds/x.y'])assert.equal(modSound(id+'.vsnd_c'),'',id)
+  const image=(w,h)=>{const b=Buffer.alloc(30);b.writeUInt32BE(0x89504e47);b.writeUInt32BE(w,16);b.writeUInt32BE(h,20);return b}
+  assert.deepEqual(iconSize(image(128,64)),{width:128,height:64})
+  assert.ok(!iconSize(image(0,64))&&!iconSize(image(513,64))&&!iconSize(Buffer.from('ні')))
+  const files=['maps/dota/a.vmdl_c','models/a.vmdl_c','models/a.vtex_c','panorama/images/items/a_png.vtex_c','particles/a.vpcf_c','sounds/a.vsnd_c','x.bin']
+  assert.deepEqual(contents(files).map(([name,list])=>[name,list.length]),[['картинки',1],['звуки',1],['карта',1],['моделі',1],['ефекти',1],['текстури',1],['інше',1]])
 })

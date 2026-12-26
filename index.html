@@ -163,6 +163,9 @@ select{background:#1c2734;color:inherit;padding:7px;border-radius:6px;max-width:
 .faces .tile img,.faces .tile canvas{height:125px}
 .faces #grid{grid-template-columns:repeat(auto-fit,minmax(115px,1fr))}
 .faces .tile span{min-height:48px}
+.mods .tile img,.mods .tile canvas,.mods figure img,.mods figure canvas{aspect-ratio:auto;object-fit:contain;max-height:220px}.mods .tile img,.mods .tile canvas{height:104px}
+#modContents{border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin-top:18px}#modContents h2{margin:0;font-size:20px}#modContents .tools{margin:12px 0}
+#modFiles details{border-top:1px solid var(--line)}#modFiles summary{cursor:pointer;padding:9px 2px}#modFiles pre{max-height:240px;overflow:auto;margin:0 0 10px;padding:10px;background:#080b10;border-radius:8px;font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere}
 @media(max-width:760px){#sections{grid-template-columns:1fr}.characterHead img{width:75px}#characterTabs button{padding:8px}}
 </style>
 <header><div class="tools"><button hidden id="back" title="Назад до головного меню" aria-label="Назад">←</button><b>◈ Dota<em>Craft</em>　<small>Dota 2</small></b><button id="projects" title="Мої проєкти" disabled><span id="projectName">Мої проєкти</span> ▾</button></div><button hidden id="shop">Перегляд магазину</button><div class="tools"><select id="language" aria-label="Мова · Language · Язык" disabled><option value="uk" lang="uk">Українська</option><option value="en" lang="en">English</option><option value="ru" lang="ru">Русский</option></select><button id="build" disabled>Зібрати VPK</button></div></header>
@@ -177,6 +180,13 @@ select{background:#1c2734;color:inherit;padding:7px;border-radius:6px;max-width:
 <button id="openCursors"><span class="cover" id="cursorCover"></span><strong>Курсори</strong><small id="cursorCount">Імпорт PNG та малювання</small></button>
 </div>
 <p id="startStatus" role="status">Завантаження каталогу…</p>
+<section id="modContents" hidden>
+<h2>Вміст імпортованого мода</h2>
+<p id="modTotal"></p>
+<div class="tools"><button id="openModIcons"></button><button id="openModSounds"></button></div>
+<div id="modFiles"></div>
+<small>Моделі, ефекти, текстури й тексти тут лише для перегляду. У VPK вони ввійдуть без змін.</small>
+</section>
 </section>
 <section id="heroPicker" hidden>
 <div class="row"><h2><span id="pickerTitle">Вибери героя</span> <small id="heroCount"></small></h2><button id="myHeroes">У моді · 0</button></div>

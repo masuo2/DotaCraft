@@ -5,6 +5,7 @@ import {execFileSync} from 'node:child_process'
 import fs from 'node:fs'
 import {fileURLToPath} from 'node:url'
 import {messages,t,fromServer} from '../i18n.mjs'
+import {kinds} from '../projects.mjs'
 
 const read=f=>fs.readFileSync(new URL('../'+f,import.meta.url),'utf8')
 const cyrillic=/[а-яіїєґ]/i
@@ -13,12 +14,13 @@ const server=['server.mjs','catalog.mjs','character.mjs','announcer.mjs','import
 const code=f=>read(f).split('\n').filter(l=>!/^\s*\/\//.test(l)).join('\n')
 const literals=text=>[...text.matchAll(/(\bt\()?'([^'\n]*)'/g)].filter(m=>cyrillic.test(m[2]))
 // Значення, які зберігаються в проєкті українською і перекладаються під час показу.
+const kindNames=kinds.map(([name])=>name)
 const stored=['прев’ю','кадр з відео','Власне фото','Шар ','Шар 1',' МіБ']
-const used=new Set([...stored.slice(0,3),'{n} МіБ','Шар {n}','Невірний PNG {id}'])
+const used=new Set([...stored.slice(0,3),...kindNames,'{n} МіБ','Шар {n}','Невірний PNG {id}'])
 
 test('усі тексти редактора проходять через переклад',()=>{
   for(const f of client)for(const [,wrapped,text] of literals(code(f))){
-    assert.ok(wrapped||stored.includes(text),f+': без t() — '+text)
+    assert.ok(wrapped||stored.includes(text)||kindNames.includes(text),f+': без t() — '+text)
     if(wrapped)used.add(text)
   }
   const html=read('index.html').replace(/<style>[\s\S]*?<\/style>/,'').replace(/<select id="language"[\s\S]*?<\/select>/,s=>s.split('>')[0]+'>')

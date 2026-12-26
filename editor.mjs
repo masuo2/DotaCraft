@@ -1,6 +1,6 @@
 import {lang,t,fromServer,translatePage,setLanguage} from './i18n.mjs'
 import {voiceEditor,pcm,base64} from './recording.mjs'
-import {openProjects,projectsDialog} from './projects.mjs'
+import {openProjects,projectsDialog,contents,countText} from './projects.mjs'
 
 const $=id=>document.getElementById(id)
 translatePage()
@@ -24,11 +24,12 @@ for(const [pos,name] of Object.entries(layout.events)){
 }
 const aliases={blink:'Blink Dagger',black_king_bar:'Black King Bar · BKB',greater_crit:'Daedalus',lesser_crit:'Crystalys',ultimate_scepter:"Aghanim’s Scepter",rapier:'Divine Rapier',sheepstick:'Scythe of Vyse',buriza:'Daedalus',ancient_janggo:'Drum of Endurance',heart:'Heart of Tarrasque',sobi_mask:"Sage’s Mask",lifesteal:'Morbid Mask',travel_boots:'Boots of Travel',cyclone:"Eul’s Scepter",skadi:'Eye of Skadi'}
 for(const h of heroes)for(const [id,label] of Object.entries(h.faces||{}))aliases[id]=t(label)
-const title=id=>aliases[id]||id.replace('spell:'+(owners.get(id)?.key||'')+'_','').replace(/^spell:/,'').replaceAll('_',' ').replace(/\b\w/g,c=>c.toUpperCase())
+const title=id=>aliases[id]||(id.startsWith('mod:')?id.replace(/^mod:(\w+\/)?/,'').replaceAll('/',' · '):id).replace('spell:'+(owners.get(id)?.key||'')+'_','').replace(/^spell:/,'').replaceAll('_',' ').replace(/\b\w/g,c=>c.toUpperCase())
 const cursors=await (await fetch('/cursors')).json()
 const cursorIds=Object.keys(cursors)
 let cursorMode=false
 const isCursor=id=>Object.hasOwn(cursors,id)
+let modMode=false
 const iconCount=()=>Object.keys(saved).filter(id=>!isCursor(id)).length
 for(const [id,{n,rgba}] of Object.entries(cursors)){
   const c=document.createElement('canvas')
@@ -121,16 +122,21 @@ async function fitImage(file,w,h,cover){
   img.close()
   return canvas.toDataURL()
 }
+// Вміст імпортованого мода: повний список файлів, а також іконки й звуки, яких немає в каталозі гри.
+const mod=await storage('mod')
+const modIcons=Object.keys(mod?.icons||{}).sort(),modSounds=mod?.sounds||{}
+const isMod=id=>Object.hasOwn(mod?.icons||{},id)
+Object.assign(gallery,mod?.icons)
 let saved=await storage('items')||{}
 // Іконки, яких зараз немає в каталозі, не показуються, але лишаються в проєкті.
 const parked={}
-for(const key in saved)if(!items.includes(key)&&!owners.has(key)&&!isCursor(key)){parked[key]=saved[key];delete saved[key]}
+for(const key in saved)if(!items.includes(key)&&!owners.has(key)&&!isCursor(key)&&!isMod(key)){parked[key]=saved[key];delete saved[key]}
 await Promise.all(Object.values(saved).map(v=>v[5]?.base?decode(v[5].base):null))
 let menu=await storage('menu')||{}
 // Файли імпортованого VPK, які редактор не змінює, а лише додає до збірки.
 const rest=await storage('rest')
 const canBuild=()=>!!(voice.count()||menuActive()||iconCount()||rest)
-const voice=await voiceEditor(storage,()=>{projectStatus();packOptions()})
+const voice=await voiceEditor(storage,()=>{projectStatus();packOptions()},modSounds)
 let faceMode=false
 const menuActive=()=>!!(menu.movie||menu.photo||menu.hideTop||menu.hideBottom)
 let movieData='',conversion
@@ -673,7 +679,7 @@ function grid(){
       b.append(canvas)
     }else{b.append(img)}
     img.src=gallery[id]
-    if(hero||cursorMode){
+    if(hero||cursorMode||modMode){
       const label=document.createElement('span')
       label.textContent=title(id)
       b.append(label)
@@ -744,8 +750,11 @@ $('build').onclick=async()=>{
 }
 function projectStatus(message){
   const count=iconCount()
-  const skills=Object.keys(saved).filter(id=>owners.has(id)).length
-  $('startStatus').textContent=message||t('У моді · предмети {items} · іконки героїв {skills} · звуки {sounds} · курсори в ZIP {cursors}',{items:count-skills,skills,sounds:voice.count(),cursors:cursorIds.filter(k=>saved[k]).length})+(menuActive()?' · '+t('меню'):'')+(rest?' · '+t('інші файли {n}',{n:rest.count}):'')
+  const skills=Object.keys(saved).filter(id=>owners.has(id)).length,own=Object.keys(saved).filter(isMod).length
+  const cursorTotal=cursorIds.filter(k=>saved[k]).length
+  // Для імпортованого мода нулі не показуються: замість них видно, що в ньому є.
+  const edited=mod?[count-skills-own&&t('предмети {n}',{n:count-skills-own}),skills&&t('іконки героїв {n}',{n:skills}),own&&t('іконки мода {n}',{n:own}),voice.count()&&t('звуки {n}',{n:voice.count()}),cursorTotal&&t('курсори в ZIP {n}',{n:cursorTotal}),menuActive()&&t('меню')].filter(Boolean):[]
+  $('startStatus').textContent=message||(mod?t('Для правки готово · {list}',{list:edited.join(' · ')||t('змін ще немає')}):t('У моді · предмети {items} · іконки героїв {skills} · звуки {sounds} · курсори в ZIP {cursors}',{items:count-skills,skills,sounds:voice.count(),cursors:cursorTotal})+(menuActive()?' · '+t('меню'):'')+(rest?' · '+t('інші файли {n}',{n:rest.count}):''))
   if(message){$('characterStatus').textContent=message;$('status').textContent=message;if(!$('voiceStudio').hidden)voice.status(message)}
   $('build').disabled=busy||!canBuild()
   $('landscape').classList.toggle('photo',!!menu.photo)
@@ -766,7 +775,7 @@ function exitTab(){
   return true
 }
 function editorKey(){
-  return cursorMode?'cursors':hero?hero.key+(faceMode?':portrait':''):'items'
+  return cursorMode?'cursors':modMode?'mod':hero?hero.key+(faceMode?':portrait':''):'items'
 }
 async function characterTab(tab){
   if(tab===view||!exitTab())return
@@ -800,6 +809,7 @@ $('otherHero').onclick=backToHeroes
 
 // Коментатор і серії вбивств: той самий запис, але замість героя вибирають набір.
 let pack=null
+if(Object.keys(modSounds).length)(layout.announcers??=[]).push({kind:'mod',key:'mod:sounds',name:t('Звуки мода')})
 const packs=kind=>(layout.announcers||[]).filter(p=>p.kind===kind)
 function packOptions(){
   if(!pack)return
@@ -812,8 +822,9 @@ function openPack(p){
   $('start').hidden=true
   $('announcerBar').hidden=$('back').hidden=false
   $('back').title=t('Назад до головного меню')
-  $('packTitle').textContent=p.kind==='kills'?t('Серії вбивств'):t('Коментатор')
-  $('packHelp').textContent=p.kind==='kills'?t('First Blood, Rampage, Godlike та інші вигуки під час серій.'):t('Голос подій матчу: вежі, бараки, Рошан, вибір героїв.')
+  $('packList').hidden=document.querySelector('label[for=packList]').hidden=p.kind==='mod'
+  $('packTitle').textContent=p.kind==='mod'?p.name:p.kind==='kills'?t('Серії вбивств'):t('Коментатор')
+  $('packHelp').textContent=p.kind==='mod'?t('Звуки, яких немає в розділах Dota 2. Оригінал можна прослухати й замінити.'):p.kind==='kills'?t('First Blood, Rampage, Godlike та інші вигуки під час серій.'):t('Голос подій матчу: вежі, бараки, Рошан, вибір героїв.')
   packOptions();voice.open(p)
   window.scrollTo(0,0)
 }
@@ -827,6 +838,27 @@ for(const [button,count,kind] of [['openKills','killsCount','kills'],['openAnnou
   $(button).disabled=!list.length
   $(count).textContent=list.length?t('Наборів: {n} · запис та імпорт',{n:list.length}):t('Озвучення недоступне')
   $(button).onclick=()=>openPack(list.find(p=>voice.marked(p))||list[0])
+}
+
+// Повний вміст імпортованого VPK. Назви файлів написав автор мода, тому це лише текст.
+if(mod){
+  const groups=contents(mod.files)
+  $('modContents').hidden=false
+  $('modTotal').textContent=t('Файлів у моді: {n}',{n:mod.files.length})+' · '+countText(groups.map(([name,files])=>[name,files.length]))
+  $('modFiles').replaceChildren(...groups.map(([name,files])=>{
+    const block=document.createElement('details'),head=document.createElement('summary'),list=document.createElement('pre')
+    head.textContent=t(name)+' · '+files.length
+    list.textContent=files.join('\n')
+    block.append(head,list)
+    return block
+  }))
+  const sound=packs('mod')[0]
+  $('openModIcons').hidden=!modIcons.length
+  $('openModIcons').textContent=t('Іконки мода')+' · '+modIcons.length
+  $('openModIcons').onclick=()=>openEditor(null,false,false,true)
+  $('openModSounds').hidden=!sound
+  $('openModSounds').textContent=t('Звуки мода')+' · '+Object.keys(modSounds).length
+  $('openModSounds').onclick=()=>openPack(sound)
 }
 
 let requestId=0
@@ -846,7 +878,7 @@ function leave(){
   projectStatus()
   window.scrollTo(0,0)
 }
-async function openEditor(nextHero,asCursor=false,asFace=false){
+async function openEditor(nextHero,asCursor=false,asFace=false,asMod=false){
   const ticket=++requestId
   if(nextHero){
     try{await loadSpells(nextHero)}catch(e){projectStatus(e.message);return}
@@ -860,7 +892,8 @@ async function openEditor(nextHero,asCursor=false,asFace=false){
   $('editor').classList.toggle('faces',faceMode)
   hero=nextHero
   cursorMode=asCursor
-  ids=cursorMode?cursorIds:faceMode?Object.keys(hero.faces):hero?hero.keys:items
+  modMode=asMod
+  ids=cursorMode?cursorIds:modMode?modIcons:faceMode?Object.keys(hero.faces):hero?hero.keys:items
   $('cursorTools').hidden=!cursorMode
   $('editor').classList.toggle('cursors',cursorMode)
   $('preview').style.cursor=cursorMode?'crosshair':''
@@ -868,16 +901,17 @@ async function openEditor(nextHero,asCursor=false,asFace=false){
   only=false
   $('start').hidden=true
   $('editor').hidden=$('back').hidden=false
-  $('editor').classList.toggle('skills',!!hero)
+  $('editor').classList.toggle('skills',!!hero||modMode)
+  $('editor').classList.toggle('mods',modMode)
   $('heroPanel').hidden=true
-  $('shop').hidden=!!hero||cursorMode
+  $('shop').hidden=!!hero||cursorMode||modMode
   $('heroInfo').textContent=hero?hero.name+' · '+t('іконки {n}',{n:hero.keys.length}):''
-  $('sectionTitle').textContent=cursorMode?t('Курсори'):faceMode?t('Портрети'):hero?t('Здібності'):t('Магазин')
+  $('sectionTitle').textContent=cursorMode?t('Курсори'):modMode?t('Іконки мода'):faceMode?t('Портрети'):hero?t('Здібності'):t('Магазин')
   $('search').value=''
-  $('search').placeholder=cursorMode?t('Пошук курсора…'):faceMode?t('Пошук портрета…'):hero?t('Пошук здібності…'):t('Пошук предмета…')
+  $('search').placeholder=cursorMode?t('Пошук курсора…'):modMode?t('Пошук іконки…'):faceMode?t('Пошук портрета…'):hero?t('Пошук здібності…'):t('Пошук предмета…')
   $('applyAll').textContent=faceMode?t('Тонувати всі портрети героя'):hero?t('Застосувати до всіх здібностей · {name}',{name:hero.name}):t('Застосувати до всіх іконок ({n})',{n:ids.length})
   beforeAll=null;$('undoAll').hidden=true
-  const target=remembered.get(editorKey())||ids.find(id=>saved[id])||(cursorMode?(cursors.cursor_default?'cursor_default':ids[0]):hero?ids[0]:'blink')
+  const target=remembered.get(editorKey())||ids.find(id=>saved[id])||(cursorMode?(cursors.cursor_default?'cursor_default':ids[0]):hero||modMode?ids[0]:'blink')
   select(target,false);grid()
   $('status').textContent=cursorMode?t('Збережи курсор перед експортом ZIP'):t('Збережи зміни, щоб додати їх до VPK')
   $('grid').scrollTop=0

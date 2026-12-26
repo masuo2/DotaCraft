@@ -11,6 +11,23 @@ const limit=120*1024*1024
 const manager='panorama/styles/dashboard_background_manager.vcss_c',layout='panorama/layout/dashboard_background_manager.vxml_c'
 const front='panorama/styles/frontpage_contents.vcss_c',photo='panorama/images/dotacraft_home_png.vtex_c',movie='panorama/videos/dotacraft.webm'
 
+// Іконки й звуки, яких немає в каталозі гри: альтернативні вигляди, аркани, власні звуки автора.
+// Назва стає шляхом у папці збірки, тому дозволено лише прості частини.
+const simple=s=>/^(?:[a-z0-9_-]+\/)+[a-z0-9_-]+$/.test(s)&&s.length<=150&&!/(?:^|\/)(?:con|prn|aux|nul|com\d|lpt\d)(?:\/|$)/.test(s)
+export function modIcon(file){
+  const asset=file.match(/^panorama\/images\/(.+)_png\.vtex_c$/)?.[1]
+  return asset&&asset!=='dotacraft_home'&&simple(asset)?'mod:'+asset:''
+}
+export function modSound(file){
+  const id=file.endsWith('.vsnd_c')?file.slice(0,-7):''
+  return id.startsWith('sounds/')&&simple(id)?id:''
+}
+export const iconSize=b=>{
+  if(!(b?.length>24&&b.readUInt32BE(0)===0x89504e47))return
+  const width=b.readUInt32BE(16),height=b.readUInt32BE(20)
+  return width>0&&height>0&&width<=512&&height<=512?{width,height}:undefined
+}
+
 export async function readBody(req){
   const parts=[]
   let size=0
@@ -25,6 +42,7 @@ export async function readBody(req){
 export async function importVpk(data,{assets,png,voice,vrf,cache}){
   const files=unpack(data)
   if(!files.size)throw Error('У цьому VPK немає файлів.')
+  const names=[...files.keys()].sort()
   const images=new Map(),sounds=[],menu={photo:'',movie:'',hideTop:false,hideBottom:false}
   for(const [id,asset] of assets){
     const file='panorama/images/'+asset+'_png.vtex_c'
@@ -32,9 +50,10 @@ export async function importVpk(data,{assets,png,voice,vrf,cache}){
   }
   for(const file of files.keys())if(file.endsWith('.vsnd_c')&&voice?.allowed.has(file.slice(0,-7)))sounds.push(file)
   // Декодер отримує лише файли з відомими назвами, тому чужий VPK не може писати за межі папки.
-  const wanted=[...images.keys(),...sounds,...[front,photo].filter(f=>files.has(f))]
+  const extraIcons=names.filter(f=>modIcon(f)&&!images.has(f)),extraSounds=names.filter(f=>modSound(f)&&!sounds.includes(f))
+  const wanted=[...images.keys(),...sounds,...extraIcons,...extraSounds,...[front,photo].filter(f=>files.has(f))]
   const folder=fs.mkdtempSync(path.join(cache,'import-')),out=path.join(folder,'out')
-  const icons={},clips=new Map()
+  const icons={},clips=new Map(),mod={files:names,icons:{},sounds:[]}
   try{
     if(wanted.length){
       if(!vrf)throw Error('Потрібен Source2Viewer-CLI')
@@ -62,6 +81,15 @@ export async function importVpk(data,{assets,png,voice,vrf,cache}){
       clip.ids.push(id);clip.files.push([file,files.get(file)])
       files.delete(file)
     }
+    // Ці файли лишаються серед інших, тож без правок потрапляють у збірку такими самими.
+    for(const file of extraIcons){
+      const image=read(file.replace(/\.vtex_c$/,'.png'))
+      if(iconSize(image)&&image.length<=2000000)mod.icons[modIcon(file)]=image.toString('base64')
+    }
+    for(const file of extraSounds){
+      const id=modSound(file),audio=read(id+'.wav')||read(id+'.mp3')
+      if(audio?.length)mod.sounds.push({ids:[id],audio:audio.toString('base64')})
+    }
     const wall=read(photo.replace(/\.vtex_c$/,'.png'))
     if(isPng(wall)&&wall.length<=10000000&&wall.readUInt32BE(16)===1920&&wall.readUInt32BE(20)===1080){
       menu.photo=wall.toString('base64')
@@ -76,7 +104,7 @@ export async function importVpk(data,{assets,png,voice,vrf,cache}){
     if(menu.hideTop||menu.hideBottom)files.delete(front)
   }finally{fs.rmSync(folder,{recursive:true,force:true,maxRetries:3})}
   return {
-    icons,menu,
+    icons,menu,mod,
     // Оригінал потрібен, якщо браузер не прийме звук, наприклад довший за 15 секунд.
     sounds:[...clips.values()].map(c=>({ids:c.ids,audio:c.audio.toString('base64'),original:pack(c.files).toString('base64')})),
     rest:files.size?pack([...files]).toString('base64'):'',restCount:files.size

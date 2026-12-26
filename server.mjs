@@ -4,7 +4,7 @@ import {characters} from './character.mjs'
 import {announcers} from './announcer.mjs'
 import {transcode} from './movie.mjs'
 import {pack,unpack} from './vpk.mjs'
-import {importVpk,readBody} from './importer.mjs'
+import {iconSize,importVpk,modIcon,modSound,readBody} from './importer.mjs'
 import {cursorLibrary} from './cursors.mjs'
 import {localBackgrounds} from './backgrounds.mjs'
 import {voiceLibrary,compileVoices} from './voices.mjs'
@@ -122,7 +122,11 @@ const gallery=JSON.stringify(Object.fromEntries(list.map(id=>[
 
 function compile({$menu:menu={},$voices:voices=[],$rest:rest=[],...items}){
   const ids=Object.keys(items)
-  if((!ids.length && !voices.length && !rest.length && !menu.photo && !menu.movie && !menu.hideTop && !menu.hideBottom) || ids.some(id=>!assets.has(id))) throw Error('Перевірте список іконок')
+  const result=new Map(rest.flatMap(part=>[...unpack(Buffer.from(part,'base64'))]))
+  // Крім каталогу гри, дозволено змінювати іконки й звуки, які є в самому імпортованому моді.
+  const names=[...result.keys()],own=new Map(names.filter(modIcon).map(f=>[modIcon(f),modIcon(f).slice(4)]))
+  const asset=id=>assets.get(id)||own.get(id)
+  if((!ids.length && !voices.length && !rest.length && !menu.photo && !menu.movie && !menu.hideTop && !menu.hideBottom) || ids.some(id=>!asset(id))) throw Error('Перевірте список іконок')
   const exe=path.join(game,'bin/win64/resourcecompiler.exe')
   if(!fs.existsSync(exe)) throw Error('Потрібні Dota 2 Workshop Tools')
   const addon='dotacraft_'+randomBytes(8).toString('hex')
@@ -137,20 +141,19 @@ function compile({$menu:menu={},$voices:voices=[],$rest:rest=[],...items}){
     const css=path.join(src,'panorama/styles/dotacraft.css')
     const rules=ids.map((id,i)=>{
       const data=Buffer.from(items[id],'base64')
-      if(data.length>300000 || !data.subarray(0,24).equals(fs.readFileSync(png(id)).subarray(0,24))) throw Error('Невірний PNG '+id)
-      const asset=assets.get(id)
-      fs.mkdirSync(path.join(src,'panorama/images',path.dirname(asset)),{recursive:true})
-      fs.writeFileSync(path.join(src,'panorama/images',asset+'.png'),data)
-      return '.icon'+i+' { background-image: url("file://{images}/'+asset+'.png"); }'
+      if(assets.has(id)?data.length>300000||!data.subarray(0,24).equals(fs.readFileSync(png(id)).subarray(0,24)):data.length>2000000||!iconSize(data)) throw Error('Невірний PNG '+id)
+      const file=asset(id)
+      fs.mkdirSync(path.join(src,'panorama/images',path.dirname(file)),{recursive:true})
+      fs.writeFileSync(path.join(src,'panorama/images',file+'.png'),data)
+      return '.icon'+i+' { background-image: url("file://{images}/'+file+'.png"); }'
     })
     fs.writeFileSync(css,rules.join('\n'))
     const {files,sources}=menuSources({menu,src,out,cache,pak,vrf})
-    if(voices.length)compileVoices(voices,voice.allowed,src,exe,game,files)
+    if(voices.length)compileVoices(voices,new Set([...voice?.allowed||[],...names.map(modSound).filter(Boolean)]),src,exe,game,files)
     if(ids.length)sources.push(css)
     for(const source of sources)execFileSync(exe,['-nop4','-f','-game',path.join(game,'dota'),'-r','-i',source],{cwd:path.dirname(exe),maxBuffer:32000000,timeout:180000,windowsHide:true})
-    files.push(...ids.map(id=>'panorama/images/'+assets.get(id)+'_png.vtex_c'))
+    files.push(...ids.map(id=>'panorama/images/'+asset(id)+'_png.vtex_c'))
     // Правки важливіші за однойменні файли імпортованого мода.
-    const result=new Map(rest.flatMap(part=>[...unpack(Buffer.from(part,'base64'))]))
     for(const file of files)result.set(file,fs.readFileSync(path.join(out,file)))
     return pack([...result].sort(([a],[b])=>a<b?-1:1))
   } finally {
