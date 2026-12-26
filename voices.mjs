@@ -64,7 +64,7 @@ export function voiceLibrary({heroes,pak,cache,vrf}){
     const b=fs.readFileSync(output)
     return res.writeHead(200,{'Content-Type':b.toString('ascii',0,4)==='RIFF'?'audio/wav':'audio/mpeg','Content-Length':b.length,'Content-Language':base?'en':'ru','Cache-Control':'no-store'}).end(b)
   }
-  return {groups,allowed,preview}
+  return {groups,allowed,available,ru,preview}
 }
 
 // Only accept the exact mono PCM format emitted by the editor.

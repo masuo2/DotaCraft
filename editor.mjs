@@ -127,7 +127,7 @@ const parked={}
 for(const key in saved)if(!items.includes(key)&&!owners.has(key)&&!isCursor(key)){parked[key]=saved[key];delete saved[key]}
 await Promise.all(Object.values(saved).map(v=>v[5]?.base?decode(v[5].base):null))
 let menu=await storage('menu')||{}
-const voice=await voiceEditor(storage,()=>projectStatus())
+const voice=await voiceEditor(storage,()=>{projectStatus();packOptions()})
 let faceMode=false
 const menuActive=()=>!!(menu.movie||menu.photo||menu.hideTop||menu.hideBottom)
 let movieData='',conversion
@@ -794,8 +794,43 @@ function backToHeroes(){
 }
 $('otherHero').onclick=backToHeroes
 
+// Коментатор і серії вбивств: той самий запис, але замість героя вибирають набір.
+let pack=null
+const packs=kind=>(layout.announcers||[]).filter(p=>p.kind===kind)
+function packOptions(){
+  if(!pack)return
+  $('packList').replaceChildren(...packs(pack.kind).map(p=>new Option((voice.marked(p)?'✓ ':'')+(p.base?t('Стандартний')+' · ':'')+p.name,p.key)))
+  $('packList').value=pack.key
+}
+function openPack(p){
+  keepDraft();requestId++
+  pack=p
+  $('start').hidden=true
+  $('announcerBar').hidden=$('back').hidden=false
+  $('back').title=t('Назад до головного меню')
+  $('packTitle').textContent=p.kind==='kills'?t('Серії вбивств'):t('Коментатор')
+  $('packHelp').textContent=p.kind==='kills'?t('First Blood, Rampage, Godlike та інші вигуки під час серій.'):t('Голос подій матчу: вежі, бараки, Рошан, вибір героїв.')
+  packOptions();voice.open(p)
+  window.scrollTo(0,0)
+}
+$('packList').onchange=()=>{
+  const next=packs(pack.kind).find(p=>p.key===$('packList').value)
+  if(voice.leave())openPack(next)
+  else $('packList').value=pack.key
+}
+for(const [button,count,kind] of [['openKills','killsCount','kills'],['openAnnouncer','announcerCount','events']]){
+  const list=packs(kind)
+  $(button).disabled=!list.length
+  $(count).textContent=list.length?t('Наборів: {n} · запис та імпорт',{n:list.length}):t('Озвучення недоступне')
+  $(button).onclick=()=>openPack(list.find(p=>voice.marked(p))||list[0])
+}
+
 let requestId=0
 function leave(){
+  if(pack){
+    if(!voice.leave())return
+    pack=null;$('announcerBar').hidden=true
+  }
   $('build').hidden=false
   $('heroPicker').hidden=true
   requestId++
@@ -890,7 +925,7 @@ async function pickHero(){
 }
 $('heroSearch').oninput=()=>{heroOptions();$('heroGrid').scrollTop=0}
 $('myHeroes').onclick=()=>{onlyHeroes=!onlyHeroes;heroOptions()}
-$('back').onclick=()=>selectedHero?backToHeroes():leave()
+$('back').onclick=()=>selectedHero&&!pack?backToHeroes():leave()
 $('openItems').onclick=()=>openEditor(null)
 $('openSkills').onclick=()=>{
   $('heroSearch').value=''

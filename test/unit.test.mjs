@@ -7,6 +7,7 @@ import path from 'node:path'
 import {catalog,shopSections} from '../catalog.mjs'
 import {checkVideo} from '../movie.mjs'
 import {compileVoices} from '../voices.mjs'
+import {announcerRows,announcers} from '../announcer.mjs'
 import {menuSources} from '../menu.mjs'
 import {cursorLibrary} from '../cursors.mjs'
 import {wav} from './helpers.mjs'
@@ -89,4 +90,28 @@ test('курсори: BMP, ANI і точка кліку потрапляють �
   assert.match(zip.toString('latin1'),/"hotx" "12"\s+"hoty" "15"/)
   assert.throws(()=>build({cursor_buy:{hot:[32,0],32:pixels}}),/Точка кліку/)
   assert.throws(()=>build({'../evil':{hot:[0,0],32:pixels}}),/Невідомий/)
+})
+
+test('коментатор і серії вбивств: набори, події та мови',t=>{
+  const cache=temp(t),folder=path.join(cache,'soundevents/voscripts')
+  fs.mkdirSync(folder,{recursive:true})
+  const add=(id,...names)=>fs.writeFileSync(path.join(folder,'game_sounds_vo_'+id+'.vsndevts'),names.map(n=>'"sounds/vo/'+id+'/'+n+'.vsnd"').join('\n'))
+  add('announcer','announcer_twr_attack_yr_top_01','ann_ti6_teamnameban_01','ti2026_ann_versus','announcer_roshan_fallen_dire','absent')
+  add('announcer_killing_spree','announcer_kill_holy_01','announcer_kill_godlike_01','announcer_kill_mega_01')
+  add('announcer_dlc_axe_killing_spree','announcer_kill_spree_01','announcer_grunt')
+  add('announcer_dota_fighter','fight')
+  add('axe','axe_move_01')
+  const available=new Set(['announcer/announcer_twr_attack_yr_top_01','announcer/ann_ti6_teamnameban_01','announcer/ti2026_ann_versus','announcer/announcer_roshan_fallen_dire',
+    'announcer_killing_spree/announcer_kill_holy_01','announcer_killing_spree/announcer_kill_godlike_01','announcer_killing_spree/announcer_kill_mega_01',
+    'announcer_dlc_axe_killing_spree/announcer_kill_spree_01','announcer_dlc_axe_killing_spree/announcer_grunt','announcer_dota_fighter/fight'].map(s=>'sounds/vo/'+s+'.vsnd_c'))
+  const voice={groups:{},allowed:new Set(),available,ru:new Set()}
+  assert.deepEqual(announcers({cache,voice}).map(p=>p.kind+' '+p.name+' '+p.base).sort(),['events Dota 2 true','kills Axe false','kills Dota 2 true'])
+  const labels=key=>voice.groups[key].map(g=>g.label)
+  assert.deepEqual(labels('events:announcer'),['Рошан','Атака вежі'])
+  assert.deepEqual(labels('kills:announcer_killing_spree'),['Mega Kill','Godlike','Beyond Godlike'])
+  // Слово spree в назві набору не має впливати на подію.
+  assert.deepEqual(labels('kills:announcer_dlc_axe_killing_spree'),['Killing Spree','Інші репліки'])
+  assert.equal(voice.allowed.size,7)
+  const [row]=announcerRows(['x/kill_double_01','x/kill_double_02'],'kills',new Set(['x/kill_double_02']))
+  assert.deepEqual([row.lines[0],row.ruCount],['x/kill_double_02',1])
 })

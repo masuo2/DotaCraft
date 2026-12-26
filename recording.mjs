@@ -37,7 +37,11 @@ function base64(blob){
   })
 }
 export async function voiceEditor(storage,refresh){
-  let soundMode=false,rows=[]
+  let soundMode=false,pack=null,rows=[]
+  // Пояснення до технічних імен файлів коментатора.
+  const parts=[[/_(yr|your)(_|\d|$)/,t('твоя команда')],[/_(enm|enemy)(_|\d|$)/,t('вороги')],[/_(rad|radiant)(_|\d|$)/,'Radiant'],[/_dire(_|\d|$)/,'Dire'],
+    [/_top(_|\d|$)/,t('верхня лінія')],[/_mid(_|\d|$)/,t('центр')],[/_bot(_|\d|$)/,t('нижня лінія')]]
+  const place=name=>pack?parts.filter(([re])=>re.test(name)).map(([,text])=>text+' · ').join(''):''
   const groups=await(await fetch('/voices')).json()
   const hasRu=h=>groups[h.key]?.some(g=>g.ruCount>0)
   const ruTotal=Object.values(groups).filter(rows=>rows.some(g=>g.ruCount)).length
@@ -45,7 +49,7 @@ export async function voiceEditor(storage,refresh){
   let saved=await storage('recordings')||{}
   let hero,group,take,stream,recorder,timer,url,epoch=0,locked=false,dirty=false
   const count=()=>Object.keys(saved).filter(k=>valid.has(k)).length
-  const marked=h=>[h.key,'sfx:'+h.key].some(key=>groups[key]?.some(g=>g.lines.some(id=>saved[id])))
+  const marked=h=>h.kind?groups[h.key].some(g=>g.lines.some(id=>saved[id])):[h.key,'sfx:'+h.key].some(key=>groups[key]?.some(g=>g.lines.some(id=>saved[id])))
   const status=msg=>$('voiceStatus').textContent=msg
   const input=$('variant'),player=$('newVoice'),original=$('originalVoice')
   const label=()=>$('wholeGroup').checked?group.lines:[input.value]
@@ -86,7 +90,7 @@ export async function voiceEditor(storage,refresh){
     original.load()
     $('wholeGroup').checked=false
     display(saved[input.value])
-    $('soundHelp').textContent=soundMode?t('Один файл може звучати в кількох діях. Заміна діє скрізь, де використано цей файл.'):t('Гра вибирає репліки з кількох варіантів. Для деяких героїв це звуки або свист.')
+    $('soundHelp').textContent=soundMode?t('Один файл може звучати в кількох діях. Заміна діє скрізь, де використано цей файл.'):pack?t('Звучить, лише якщо в Dota 2 вибрано цей набір.'):t('Гра вибирає репліки з кількох варіантів. Для деяких героїв це звуки або свист.')
     status(group.shared?t('Цей звук також використовують інші герої. Заміна торкнеться і їх.'):t('Варіант {n} з {total} · зміни почують лише у твоєму клієнті.',{n:input.selectedIndex+1,total:group.lines.length}))
   }
   $('baseVoice').onclick=()=>{
@@ -114,7 +118,7 @@ export async function voiceEditor(storage,refresh){
       b.onclick=()=>{if(g!==row&&discard())choose(row)}
       return b
     }))
-    input.replaceChildren(...g.lines.map((k,i)=>new Option((saved[k]?'✓ ':'')+(i<g.ruCount?'RU':t('Без RU'))+' · '+(i+1)+' · '+k.split('/').pop(),k)))
+    input.replaceChildren(...g.lines.map((k,i)=>new Option((saved[k]?'✓ ':'')+(i<g.ruCount?'RU':t('Без RU'))+' · '+(i+1)+' · '+place(k.split('/').pop())+k.split('/').pop(),k)))
     input.value=id
     input.dataset.prev=id
     $('wholeLabel').textContent=t('Усі варіанти дії «{name}» ({n})',{name:t(g.label),n:g.lines.length})
@@ -213,13 +217,13 @@ export async function voiceEditor(storage,refresh){
   $('removeVoice').onclick=()=>commit(true)
   return {count,marked,status,hasRu,unsaved:()=>dirty,
     open(h,sfx=false){
-      hero=h;soundMode=sfx
+      hero=h;soundMode=sfx;pack=h.kind?h:null
       rows=groups[(sfx?'sfx:':'')+h.key]
-      $('soundHeading').textContent=sfx?t('Звуки здібностей і дій'):t('Основні репліки')
+      $('soundHeading').textContent=pack?pack.name:sfx?t('Звуки здібностей і дій'):t('Основні репліки')
       $('soundSearch').hidden=!sfx
       $('soundSearch').value=''
       $('voiceStudio').hidden=false
-      choose(rows.find(g=>g.ruCount>0)||rows[0])
+      choose(!pack&&rows.find(g=>g.ruCount>0)||rows[0])
     },
     has:(h,sfx=false)=>!!groups[(sfx?'sfx:':'')+h.key]?.length,
     leave(){

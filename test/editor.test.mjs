@@ -135,6 +135,49 @@ describe('редактор',{skip:missing,concurrency:true,timeout:240000},()=>{
     assert.deepEqual(p.errors,[])
   })
 
+  test('серії вбивств і коментатор потрапляють у VPK',async()=>{
+    const p=await page('announcer')
+    const sound=path.join(dir,'announcer.wav')
+    fs.writeFileSync(sound,wav())
+    const press=label=>p.run("[...document.querySelectorAll('#voiceGroups button')].find(b=>b.textContent.startsWith('"+label+"')).click()")
+    const take=async()=>{
+      await p.file('voiceFile',sound)
+      await p.see("!document.querySelector('#saveVoice').disabled")
+    }
+    await p.click('openKills')
+    assert.ok(await p.run("document.querySelector('#packList').length")>20)
+    assert.equal(await p.run("document.querySelector('#packList').value"),'kills:announcer_killing_spree')
+    await press('Rampage')
+    if(await p.run("!document.querySelector('#baseVoice').hidden"))await p.click('baseVoice')
+    await p.see("document.querySelector('#originalVoice').duration>0")
+    await take()
+    // Незбережений дубль: відмова лишає той самий набір.
+    await p.run("window.confirm=()=>false;(s=>{s.value='kills:announcer_dlc_axe_killing_spree';s.dispatchEvent(new Event('change'))})(document.querySelector('#packList'))")
+    assert.equal(await p.run("document.querySelector('#packList').value"),'kills:announcer_killing_spree')
+    await p.click('saveVoice')
+    await p.see("/звуки 1 /.test(document.querySelector('#startStatus').textContent)")
+    assert.match(await p.run("document.querySelector('#packList').selectedOptions[0].textContent"),/^✓/)
+    await p.click('back')
+    await p.see("!document.querySelector('#start').hidden&&document.querySelector('#announcerBar').hidden&&document.querySelector('#voiceStudio').hidden")
+    await p.click('openAnnouncer')
+    await press('Атака вежі')
+    await take()
+    await p.run("document.querySelector('#wholeGroup').click()")
+    await p.click('saveVoice')
+    await p.see("/звуки ([5-9]|[1-9][0-9]+) /.test(document.querySelector('#startStatus').textContent)")
+    await p.reload()
+    await p.see("/звуки ([5-9]|[1-9][0-9]+) /.test(document.querySelector('#startStatus').textContent)")
+    const files=[...(await p.build()).keys()]
+    assert.ok(files.includes('sounds/vo/announcer_killing_spree/announcer_kill_rampage_01.vsnd_c'),files.join())
+    assert.ok(files.filter(f=>/^sounds\/vo\/announcer\/\w*twr_attack_\w+\.vsnd_c$/.test(f)).length>=5,files.join())
+    assert.ok(files.every(f=>/^sounds\/vo\/announcer(_killing_spree)?\/\w+\.vsnd_c$/.test(f)),files.join())
+    // Після коментатора розділ героїв працює як раніше.
+    await p.click('openSkills');await p.click('hero-axe');await p.click('openVoice')
+    await p.see("document.querySelector('#announcerBar').hidden&&document.querySelectorAll('#voiceGroups button').length>=9")
+    await p.click('back');await p.see("!document.querySelector('#heroPicker').hidden")
+    assert.deepEqual(p.errors,[])
+  })
+
   test('курсори зберігаються в окремий ZIP',async()=>{
     const p=await page('cursor')
     await p.click('openCursors')
@@ -234,6 +277,7 @@ describe('редактор',{skip:missing,concurrency:true,timeout:240000},()=>{
       await p.click('shop');texts.push(...await visible());await p.run("document.querySelector('#shopDialog').close()")
       await p.click('back');await p.click('openCursors');texts.push(...await visible())
       await p.click('back');await p.click('home');texts.push(...await visible());await p.run("document.querySelector('#homeDialog').close()")
+      for(const id of ['openKills','openAnnouncer']){await p.click(id);texts.push(...await visible());await p.click('back')}
       await p.click('projects');await p.see("document.querySelectorAll('.project').length===1");texts.push(...await visible());await p.run("document.querySelector('#projectsDialog').close()")
       await p.click('openSkills');await p.click('hero-axe');await p.click('tabPortrait')
       await p.see("document.querySelectorAll('#grid button').length===3");texts.push(...await visible())

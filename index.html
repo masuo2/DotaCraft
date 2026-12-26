@@ -152,7 +152,11 @@ select{background:#1c2734;color:inherit;padding:7px;border-radius:6px;max-width:
 #characterTabs{margin:16px 0 8px;border-bottom:1px solid var(--line);padding-bottom:12px}
 #characterTabs button{padding:10px 16px}
 #characterStatus{color:var(--mint)}
-#voiceStudio{width:min(1040px,92%);margin:18px auto}
+#voiceStudio,#announcerBar{width:min(1040px,92%);margin:18px auto}
+#announcerBar h2{margin:0 0 4px}#announcerBar label{justify-content:flex-start;margin:14px 0 6px}#announcerBar #packList{width:100%;max-width:none}
+.cover.word{background:radial-gradient(ellipse at bottom,#8f2f3c,#1f1118);font-size:clamp(30px,4vw,52px);font-style:italic;font-weight:900;letter-spacing:.04em;color:#ffd9a0;text-shadow:0 4px 0 #5b1620,0 14px 30px #000}
+.cover.wave{background:radial-gradient(ellipse at bottom,#7a5a1f,#1b1710);gap:9px}
+.cover.wave i{width:10px;height:34%;border-radius:9px;background:#ffd27a}.cover.wave i:nth-child(3n+2){height:62%}.cover.wave i:nth-child(4n+1){height:20%}.cover.wave i:nth-child(5){height:78%}
 #voiceGroups{max-height:200px;overflow:auto;padding:4px;scrollbar-color:#354051 transparent}
 #soundSearch{margin-top:12px;width:100%}
 .faces .tile img,.faces .tile canvas,.faces figure img,.faces figure canvas{aspect-ratio:auto;object-fit:contain;max-height:220px}
@@ -168,6 +172,8 @@ select{background:#1c2734;color:inherit;padding:7px;border-radius:6px;max-width:
 <button id="openItems"><span class="cover" id="itemCover"></span><strong>Іконки предметів</strong><small id="itemCount">Магазин</small></button>
 <button id="home"><span id="landscape" class="cover"></span><strong>Фон і події</strong><small>Фото та банери головного меню</small></button>
 <button id="openSkills"><span class="cover" id="skillCover"></span><strong>Кастомізація персонажа</strong><small id="skillCount">Іконки, портрети, озвучення та звуки</small></button>
+<button id="openKills"><span class="cover word">RAMPAGE!</span><strong>Серії вбивств</strong><small id="killsCount">Запис та імпорт</small></button>
+<button id="openAnnouncer"><span class="cover wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span><strong>Коментатор</strong><small id="announcerCount">Запис та імпорт</small></button>
 <button id="openCursors"><span class="cover" id="cursorCover"></span><strong>Курсори</strong><small id="cursorCount">Імпорт PNG та малювання</small></button>
 </div>
 <p id="startStatus" role="status">Завантаження каталогу…</p>
@@ -183,6 +189,10 @@ select{background:#1c2734;color:inherit;padding:7px;border-radius:6px;max-width:
 <button id="tabIcons">Іконки здібностей</button><button id="tabPortrait">Портрети</button>
 <button id="openVoice">Озвучення</button><button id="tabSfx">Звуки здібностей</button>
 </div><small id="characterStatus" role="status"></small>
+</section>
+<section id="announcerBar" hidden>
+<h2 id="packTitle"></h2><small id="packHelp"></small>
+<label for="packList">Набір у Dota 2</label><select id="packList"></select>
 </section>
 <section id="voiceStudio" hidden>
 

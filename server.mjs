@@ -1,6 +1,7 @@
 import {t} from './i18n.mjs'
 import {menuSources} from './menu.mjs'
 import {characters} from './character.mjs'
+import {announcers} from './announcer.mjs'
 import {transcode} from './movie.mjs'
 import {cursorLibrary} from './cursors.mjs'
 import {localBackgrounds} from './backgrounds.mjs'
@@ -94,6 +95,9 @@ let cursors
 try{cursors=cursorLibrary(game)}catch(e){console.warn(t('Курсори недоступні'),t(e.message))}
 let voice
 try{voice=voiceLibrary({heroes,pak,cache,vrf})}
+catch(e){console.warn(t('Озвучення недоступне'),t(e.message))}
+layout.announcers=[]
+if(voice)try{layout.announcers=announcers({cache,voice})}
 catch(e){console.warn(t('Озвучення недоступне'),t(e.message))}
 const walls=localBackgrounds(cache,vrf)
 layout.backgrounds=walls.backgrounds
