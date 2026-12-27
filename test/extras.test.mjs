@@ -6,10 +6,11 @@ import os from 'node:os'
 import path from 'node:path'
 import {createServer} from 'node:http'
 import {createHash} from 'node:crypto'
-import {crc32,deflateRawSync} from 'node:zlib'
+import {crc32,deflateRawSync,deflateSync,inflateSync} from 'node:zlib'
 import {hsv,isColor,parse,recolor,shade} from '../effects.mjs'
 import {listVpk} from '../particles.mjs'
-import {landPlan,paintRiver,readWorld,riverFiles,treePlan} from '../world.mjs'
+import {fillPng,landPlan,paintRiver,pictureRiver,readWorld,riverFiles,treePlan} from '../world.mjs'
+import {buildings,kindOf,spot} from '../map.mjs'
 import {skinLibrary,skins,unzipModel} from '../library.mjs'
 import {gameLanguage,installer} from '../install.mjs'
 import {latest,newer} from '../update.mjs'
@@ -63,8 +64,30 @@ test('налаштування світу й колір річки переві�
   const made=paintRiver(text,'#ff0000')
   assert.match(made,/"g_vRefractionTint"\t"\[1\.000000 0\.000000 0\.000000 1\.000000\]"/);assert.ok(!made.includes('Compiled Textures'))
   assert.throws(()=>paintRiver('{}','#ff0000'),/файли гри/)
-  const world=creatures.world;assert.equal(world.length,7);assert.equal(world.filter(c=>c.also).length,2)
-  assert.equal(new Set(world.flatMap(c=>[c.file,...c.also||[]])).size,5+8+4)
+  const world=creatures.world;assert.equal(world.length,19);assert.equal(world.filter(c=>c.also?.length).length,8)
+  assert.equal(new Set(world.flatMap(c=>[c.file,...c.also||[]])).size,5+8+4+6+2+16+18)
+})
+
+const chunk=(type,data)=>{const body=Buffer.concat([Buffer.from(type),data]),out=Buffer.alloc(body.length+8);out.writeUInt32BE(data.length);body.copy(out,4);out.writeUInt32BE(crc32(body),body.length+4);return out}
+const png=(w,h,dot,kind=0)=>{const raw=Buffer.alloc((w*4+1)*h),head=Buffer.alloc(13);for(let y=0;y<h;y++){raw[y*(w*4+1)]=kind;for(let x=0;x<w;x++)raw.set(dot(x,y),y*(w*4+1)+1+x*4)}
+  head.writeUInt32BE(w);head.writeUInt32BE(h,4);head[8]=8;head[9]=6;return Buffer.concat([Buffer.from('89504e470d0a1a0a','hex'),chunk('IHDR',head),chunk('IDAT',deflateSync(raw)),chunk('IEND',Buffer.alloc(0))])}
+test('картинка для річки',()=>{
+  const still=png(1024,1024,()=>[1,2,3,255]).toString('base64')
+  assert.deepEqual(Object.keys(readWorld({picture:{image:still,size:1024,other:1}}).picture),['image','size'])
+  for(const picture of [{image:png(256,4096,()=>[1,2,3,255]).toString('base64'),size:1024},{image:still,size:1},{image:'AAAA',size:1024},{image:still,size:'0;x'}])assert.throws(()=>readWorld({picture}),/картинка/)
+  const dots=out=>[...inflateSync(out.subarray(out.indexOf('IDAT')+4))]
+  // Фільтр Sub: 10, 10+5. Прозора точка стає кольором води.
+  assert.deepEqual(dots(fillPng(png(2,1,x=>x?[5,0,0,1]:[10,20,30,254],1),[200,100,50])).slice(5),[15,20,30,255])
+  assert.deepEqual(dots(fillPng(png(1,1,()=>[9,9,9,0]),[200,100,50])),[0,200,100,50,255])
+  const made=pictureRiver('"Layer0"\n{\n\t"shader"\t"water_dota.vfx"\n\t"g_flBumpStrength"\t"3"\n}\n',{size:1000},'a.png')
+  assert.match(made,/"g_flColorFlowUvScale"\t"235\.0000"/);assert.match(made,/"TextureColor"\t"a\.png"/);assert.equal(made.split('g_flBumpStrength').length,2)
+})
+
+test('карта розрізняє воду, ліс і землю, а будівлі стоять на своїх місцях',()=>{
+  assert.deepEqual([kindOf(80,170,230),kindOf(40,60,25),kindOf(140,160,75),kindOf(3,3,3)],[1,2,3,0])
+  assert.equal(buildings.length,24);const ids=new Set(creatures.world.map(c=>c.id))
+  for(const b of buildings){assert.ok(ids.has(b.id),b.id);const [x,y]=spot(b.at,1);assert.ok(x>0&&x<1&&y>0&&y<1)}
+  assert.deepEqual(spot([-9472,9472],100),[0,0])
 })
 
 const zip=(name,data,method=8)=>{
@@ -147,6 +170,8 @@ test('ланцюжки гойдання: лише волосся й одяг, а
   addSway(roots,chains)
   assert.equal(roots[0].children[0].name,'dc_0_0');assert.equal(roots[0].children[0].children[0].children[0].name,'dc_0_2')
   const kv=writeKv(clothChain(chains[0]));assert.match(kv,/stretch_spring = 1\.000000/);assert.match(kv,/goal_strength = 1\.000000/);assert.match(kv,/simulate = false/)
+  // Кожен рухомий суглоб має межу, інакше волосся розтягується на бігу.
+  assert.equal(kv.match(/stray_radius = /g).length,2)
   for(const bad of [[{bone:'x',points:[[0,0,0],[0,0,0]]}],[{bone:'head',points:[[0,0,0]]}],[{bone:'head',points:[[0,0,NaN],[0,0,0]]}],{}])assert.throws(()=>readSway(bad,['head']),/модель/)
 })
 

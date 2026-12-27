@@ -71,8 +71,11 @@ select{background:#1c2734;color:inherit;padding:7px;border-radius:6px;max-width:
 #start>small{color:var(--mint);letter-spacing:2px}
 #sections{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
 #sections .cover{height:clamp(132px,19vh,205px)}
-#openWorld .cover{background:linear-gradient(165deg,#5d8f4a 0 38%,#c9b27a 38% 42%,#2f86a8 42% 60%,#8a6a52 60% 64%,#4a3b46 64%)}
-#worldStudio{width:min(1040px,92%);margin:4vh auto}#worldStudio .tools{margin:10px 0 24px}#riverPresets{display:flex;gap:8px}#riverPresets button{width:30px;height:30px;padding:0;border-radius:50%}
+#openMap .cover{background:#0c1116 center 46%/cover}#openCourier .cover{background:radial-gradient(ellipse at bottom,#7a5230,#1c1512)}#openCreeps .cover{background:radial-gradient(ellipse at bottom,#7c2f27,#170e11)}#openWards .cover{background:radial-gradient(ellipse at bottom,#3f7a35,#11190f)}#courierCover img,#wardCover img,#creepCover img{transform:none!important}#courierCover img,#creepCover img{width:44%;border:0;box-shadow:none}
+#mapStudio{display:grid;grid-template-columns:minmax(0,min(62vw,calc(100dvh - 235px))) minmax(300px,400px);justify-content:center;gap:26px;width:min(1400px,96vw);margin:18px auto}#mapStudio[hidden]{display:none}
+#mapStage{position:relative}#mapCanvas{display:block;width:100%;border-radius:10px;background:#000;touch-action:manipulation}#mapHint{position:absolute;left:12px;bottom:12px;padding:6px 12px;border-radius:8px;background:#0c1116e6;pointer-events:none}#mapHint:empty{display:none}
+#mapBar h2{margin:0}.seasons,#riverPresets{display:flex;flex-wrap:wrap;gap:8px}.seasons button[aria-pressed=true]{border-color:var(--mint);color:var(--mint)}#mapPanel{margin:14px 0}#mapPanel h3{margin:0 0 12px}.seasons+h3{margin-top:22px!important}#mapSide p{margin-top:0}#mapPanel .tools{margin:12px 0}#riverPresets button{width:30px;height:30px;padding:0;border-radius:50%}#riverSizeBox{display:block}#riverSizeBox[hidden]{display:none}#riverSize{width:100%}
+@media(max-width:860px){#mapStudio{grid-template-columns:1fr}}
 #openCursors .cover{background:radial-gradient(ellipse at bottom,#394c9f,#101d36)}
 #cursorCover img{border:none;box-shadow:none;filter:drop-shadow(0 5px 6px #0009);width:25%}
 .cursors .tile img,.cursors .tile canvas,.cursors figure img,.cursors figure canvas{aspect-ratio:1;object-fit:contain;background:repeating-conic-gradient(#252f40 0 25%,#18222e 0 50%) 0/18px 18px}
@@ -148,12 +151,12 @@ select{background:#1c2734;color:inherit;padding:7px;border-radius:6px;max-width:
 
 #sections{grid-template-columns:repeat(2,1fr)}
 #sections strong{font-size:20px!important}
-#characterBar{max-width:1480px;margin:20px auto 0;padding:0 4%}
+#characterBar,#mapBar{max-width:1480px;margin:20px auto 0;padding:0 4%}
 .characterHead{display:flex;gap:14px;align-items:center}
 .characterHead img{width:115px;border-radius:9px;box-shadow:0 0 0 1px #496474}
 .characterHead button{margin-left:auto}
-#characterTabs{margin:16px 0 8px;border-bottom:1px solid var(--line);padding-bottom:12px}
-#characterTabs button{padding:10px 16px}
+#characterTabs,#mapTabs{margin:16px 0 8px;border-bottom:1px solid var(--line);padding-bottom:12px}
+#characterTabs button,#mapTabs button{padding:10px 16px}
 #characterStatus{color:var(--mint)}
 #voiceStudio,#announcerBar{width:min(1040px,92%);margin:18px auto}
 #announcerBar h2{margin:0 0 4px}#announcerBar label{justify-content:flex-start;margin:14px 0 6px}#announcerBar #packList{width:100%;max-width:none}
@@ -172,7 +175,7 @@ select{background:#1c2734;color:inherit;padding:7px;border-radius:6px;max-width:
 #modelSide h2{margin:4px 0 10px;overflow-wrap:anywhere}#modelSide select,#modelSide>button,#modelSide input[type=range]{width:100%;max-width:none}#modelSide>button{margin-top:12px}#modelSide .tools{flex-wrap:wrap;margin:10px 0}#modelSide .checks{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0}#modelSide .checks label{justify-content:flex-start;gap:8px;margin:0}#modelStatus{color:var(--mint);overflow-wrap:anywhere}
 #modelSide{max-height:calc(100vh - 120px);overflow:auto;padding-right:4px;scrollbar-width:thin;scrollbar-color:#354051 transparent}#modelSide .card{border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin-bottom:12px;background:#111820}#modelSide .card>button{width:100%;margin-top:10px}#modelSide summary{cursor:pointer}#modelSide label{margin-top:10px}
 #modelSide .primary{background:var(--mint);color:#10221e;font-weight:700}#modelSide .check{justify-content:flex-start;gap:8px}#modelSide input[type=color]{width:44px;height:30px;padding:2px}
-#characterBar:not([hidden])~#modelStudio #modelStage{height:calc(100dvh - 285px);min-height:460px}#characterBar:not([hidden])~#modelStudio #modelSide{max-height:max(460px,calc(100dvh - 285px))}
+#characterBar:not([hidden])~#modelStudio #modelStage,#mapBar:not([hidden])~#modelStudio #modelStage{height:calc(100dvh - 285px);min-height:460px}#characterBar:not([hidden])~#modelStudio #modelSide,#mapBar:not([hidden])~#modelStudio #modelSide{max-height:max(460px,calc(100dvh - 285px))}
 #workMode{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:12px}#workMode button{padding:10px 6px}#workMode .active{background:#1d3b37;border-color:var(--mint)}#heroBox button,#viewPanel>button{width:100%;margin-top:10px}
 #workTools[hidden]{display:none}#workTools{position:absolute;inset:12px 12px auto;display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;pointer-events:none}#workTools .bar{display:flex;flex-wrap:wrap;gap:4px;padding:5px;border:1px solid var(--line);border-radius:12px;background:#0d131bd9;backdrop-filter:blur(8px);pointer-events:auto}#workTools button{padding:7px 10px;font-size:13px;border-color:transparent;background:transparent}#workTools button:hover:enabled{background:#223040}#workTools button.active{background:#1d3b37;border-color:var(--mint)}
 .layerRow{display:flex;gap:6px;margin-top:6px}.layerRow>button:first-child{flex:1;text-align:left;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.layerRow>button.active{border-color:var(--mint);background:#1d3b37}.layerRow .eye{width:40px;padding:0}.layerRow.off>button:first-child{opacity:.5;text-decoration:line-through}
@@ -180,7 +183,7 @@ select{background:#1c2734;color:inherit;padding:7px;border-radius:6px;max-width:
 @media(max-width:860px){#modelSide{max-height:none}#modelStudio{grid-template-columns:1fr}#modelStage{height:55vh}}
 #modContents{border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin-top:18px}#modContents h2{margin:0;font-size:20px}#modContents .tools{margin:12px 0}
 #modFiles details{border-top:1px solid var(--line)}#modFiles summary{cursor:pointer;padding:9px 2px}#modFiles pre{max-height:240px;overflow:auto;margin:0 0 10px;padding:10px;background:#080b10;border-radius:8px;font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere}
-@media(max-width:760px){#sections{grid-template-columns:1fr}.characterHead img{width:75px}#characterTabs button{padding:8px}}
+@media(max-width:760px){#sections{grid-template-columns:1fr}.characterHead img{width:75px}#characterTabs button,#mapTabs button{padding:8px}}
 #install{background:#173b36;border-color:#366359}#updateBar{border:1px solid #366359;border-radius:10px;padding:10px 14px;margin:0 0 22px}#updateBar a{color:var(--mint);font-weight:600}
 #effectStudio{width:min(1040px,92%);margin:18px auto}#effectStudio .primary,#shareBox .primary{background:var(--mint);color:#10221e;font-weight:700}#effectPresets{display:flex;gap:8px}#effectPresets button{width:30px;height:30px;padding:0;border-radius:50%;border:2px solid #ffffff35}
 #effectShades{display:grid;grid-template-columns:repeat(auto-fill,minmax(74px,1fr));gap:10px;margin:18px 0}#effectShades i{display:block;height:34px}#effectShades i:first-child{border-radius:8px 8px 0 0}#effectShades i:last-child{border-radius:0 0 8px 8px}
@@ -199,7 +202,10 @@ select{background:#1c2734;color:inherit;padding:7px;border-radius:6px;max-width:
 <button id="openKills"><span class="cover word">RAMPAGE!</span><strong>Серії вбивств</strong><small id="killsCount">Запис та імпорт</small></button>
 <button id="openAnnouncer"><span class="cover wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span><strong>Коментатор</strong><small id="announcerCount">Запис та імпорт</small></button>
 <button id="openCursors"><span class="cover" id="cursorCover"></span><strong>Курсори</strong><small id="cursorCount">Імпорт PNG та малювання</small></button>
-<button id="openWorld"><span class="cover" aria-hidden="true"></span><strong>Світ Доти</strong><small id="worldCount">Кур’єр, варди, дерева, земля й річка</small></button>
+<button id="openCourier"><span class="cover" id="courierCover"></span><strong>Кур’єр</strong><small id="courierCount">Своя модель кур’єра</small></button>
+<button id="openWards"><span class="cover" id="wardCover"></span><strong>Варди</strong><small id="wardCount">Своя модель вардів</small></button>
+<button id="openCreeps"><span class="cover" id="creepCover"></span><strong>Кріпи й Рошан</strong><small>Своя модель кріпів, катапульт, Рошана й Торментора</small></button>
+<button id="openMap"><span class="cover" aria-hidden="true"></span><strong>Карта</strong><small id="mapCount">Річка, земля, дерева, вежі й бази</small></button>
 </div>
 <p id="startStatus" role="status">Завантаження каталогу…</p>
 <section id="modContents" hidden>
@@ -232,17 +238,30 @@ select{background:#1c2734;color:inherit;padding:7px;border-radius:6px;max-width:
 <div class="tools"><button id="effectSave" class="primary" disabled>Додати до мода</button><button id="effectForget" hidden>Повернути оригінал</button></div>
 <small>Ефекти дорогих предметів (аркани, імортали) лишаться своїми. Частина кольорів намальована прямо в текстурах, вони теж не зміняться.</small>
 </section>
-<section id="worldStudio" hidden>
-<h2>Світ Доти</h2>
-<p>Зміни одразу йдуть у мод. Бачиш їх тільки ти, для інших гравців карта лишається звичайною.</p>
-<h3>Земля й дерева</h3>
-<div class="tools"><label>Земля <select id="worldGround"></select></label><label>Дерева <select id="worldTrees"></select></label></div>
-<h3>Річка</h3>
-<div class="tools"><label><input id="riverOn" type="checkbox"> Своя вода</label><label>Колір <input id="riverColor" type="color" value="#2f9be0"></label><span id="riverPresets"></span></div>
-<h3>Свої моделі</h3>
-<p>Постав сюди власну модель або збери її з фігур. Кур’єрів чотири, бо в кожної сторони є пішки і з крилами. Варди спостереження й прозріння в грі мають одну модель.</p>
-<div class="tools" id="worldModels"></div>
-<small id="worldStatus" role="status"></small>
+<section id="mapBar" hidden>
+<h2>Карта</h2>
+<div class="tools" id="mapTabs">
+<button data-tab="river">Річка</button><button data-tab="season">Земля й пора року</button><button data-tab="trees">Дерева</button>
+<button data-tab="towers">Вежі</button><button data-tab="bases">Головна база</button>
+</div><small id="mapText"></small>
+</section>
+<section id="mapStudio" hidden>
+<div id="mapStage"><canvas id="mapCanvas" aria-label="Карта Доти"></canvas><span id="mapHint" aria-hidden="true"></span></div>
+<div id="mapSide">
+<p>Натисни на карті те, що хочеш змінити. Бачиш це тільки ти, для інших гравців карта звичайна.</p>
+<div class="card" id="mapPanel">
+<div id="seasonBox"><h3>Земля</h3><div class="seasons" id="groundSeasons"></div><h3>Дерева</h3><div class="seasons" id="treesSeasons"></div></div>
+<div id="riverBox">
+<div class="tools"><label><input id="riverOn" type="checkbox"> Свій колір</label><input id="riverColor" type="color" value="#2f9be0" aria-label="Колір річки"></div>
+<div id="riverPresets"></div>
+<div class="tools"><button id="riverPick">Своя картинка</button><button id="riverClear" hidden>Прибрати картинку</button></div>
+<input id="riverFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
+<label id="riverSizeBox" hidden>Розмір картинки <input id="riverSize" type="range" min="512" max="6144" step="256"></label>
+<small id="riverNote" hidden>У грі картинку видно, коли в налаштуваннях відео ввімкнена якісна вода.</small>
+</div>
+</div>
+<small id="mapStatus" role="status"></small>
+</div>
 </section>
 <section id="modelStudio" hidden>
 <div id="modelStage"><canvas id="modelCanvas" aria-label="3D-модель"></canvas>

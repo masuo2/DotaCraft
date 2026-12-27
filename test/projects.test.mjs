@@ -24,7 +24,7 @@ const project={
     objects:[{type:'box',color:'#ff0000',shine:.3,glow:.5,matrix:Array(16).fill(1.5)},{type:'model',name:'Меч',color:'#ffffff',shine:0,glow:0,matrix:Array(16).fill(0),data:[mesh]}],
     build:{file:weapon,bone:'axe_1',hide:true,meshes:[{...mesh,shine:.3,glow:.5}]}},
     [whole]:{hero:'axe',name:'Axe',hide:false,bend:false,objects:[],build:{file:whole,hero:'axe',names:['root','head'],meshes:[{...mesh,joints:'AAAAAAAAAAA=',weights:'AAAA',shine:0,glow:0}]}}},
-  effects:{invoker:'#a040ff'},world:{ground:'winter',river:'#ff3fa4'},about:{author:'Масьо',text:'Мій перший мод',image:'iVBORw0KGgoA'},
+  effects:{invoker:'#a040ff'},world:{ground:'winter',river:'#ff3fa4',picture:{image:'iVBORw0KGgoA',size:1536}},about:{author:'Масьо',text:'Мій перший мод',image:'iVBORw0KGgoA'},
   recordings:{'sounds/vo/axe/a':clip,'sounds/vo/axe/b':clip}
 }
 const file=data=>new Blob([gzipSync(JSON.stringify(data))])
@@ -68,6 +68,7 @@ test('зіпсовані й небезпечні файли відхиляють
     'текстура 3D':d=>d.models[weapon].build.meshes[0].image='AAAA',
     'пора року':d=>d.world.ground='../winter',
     'колір річки':d=>d.world.river='red;x',
+    'картинка річки':d=>d.world.picture.size=9e9,
     'колір ефектів':d=>d.effects.invoker='url(x)',
     'обкладинка':d=>d.about.image='AAAA',
     'WAV':d=>d.clips[0]='AAAA'

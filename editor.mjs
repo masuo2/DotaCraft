@@ -1,3 +1,4 @@
+import {mapView as mapViewer,readRiverFile,riverPicture} from './map.mjs'
 import {lang,t,fromServer,translatePage,setLanguage} from './i18n.mjs'
 import {voiceEditor,pcm,base64} from './recording.mjs'
 import {openProjects,projectsDialog,contents,countText} from './projects.mjs'
@@ -141,6 +142,8 @@ let parts3d=await storage('models')||{}
 let heroColors=await storage('effects')||{}
 // Пора року, дерева й колір річки.
 let land=await storage('world')||{}
+// Стовпчик кадрів гіфки з пробної збірки: у грі він не працював.
+if(land.picture?.time)delete land.picture
 // Коли замінено цілого героя, зміни його окремих речей у мод не йдуть.
 const activeParts=()=>{
   const whole=new Set(Object.values(parts3d).filter(p=>p.build.names&&!p.build.creature).map(p=>p.hero))
@@ -755,7 +758,7 @@ async function pack2vpk(){
     }
     const res=await fetch('/build',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
     if(!res.ok)throw Error(fromServer(await res.text()))
-    return {blob:await res.blob(),inside:[t('іконки {n}',{n:Object.keys(body).filter(k=>!k.startsWith('$')).length}),body.$voices&&t('звуки {n}',{n:body.$voices.reduce((n,v)=>n+v.ids.length,0)}),body.$menu&&t('меню'),body.$models&&t('3D-деталі {n}',{n:body.$models.length}),body.$effects&&t('ефекти героїв {n}',{n:Object.keys(heroColors).length}),body.$world&&t('світ Доти'),rest&&t('інші файли {n}',{n:rest.count})].filter(Boolean)}
+    return {blob:await res.blob(),inside:[t('іконки {n}',{n:Object.keys(body).filter(k=>!k.startsWith('$')).length}),body.$voices&&t('звуки {n}',{n:body.$voices.reduce((n,v)=>n+v.ids.length,0)}),body.$menu&&t('меню'),body.$models&&t('3D-деталі {n}',{n:body.$models.length}),body.$effects&&t('ефекти героїв {n}',{n:Object.keys(heroColors).length}),body.$world&&t('карта'),rest&&t('інші файли {n}',{n:rest.count})].filter(Boolean)}
   }
 }
 async function whileBusy(action){
@@ -834,17 +837,47 @@ async function setEffect(color){
 $('effectSave').onclick=()=>setEffect($('effectColor').value)
 $('effectForget').onclick=()=>setEffect(null)
 
-// Світ Доти: земля, дерева, річка та моделі, які не належать героям.
-let inWorld=false
-const seasonNames=()=>[['',t('Як у грі')],['winter',t('Зима')],['autumn',t('Осінь')],['spring',t('Весна')],['desert',t('Пустеля')]]
-function worldView(){
-  $('worldGround').value=land.ground||'';$('worldTrees').value=land.trees||''
-  $('riverOn').checked=!!land.river;if(land.river)$('riverColor').value=land.river
-  $('worldModels').replaceChildren(...(layout.creatures.world||[]).map(c=>{
-    const b=document.createElement('button')
-    b.textContent=(parts3d[c.file]?'✓ ':'')+c.names[lang];b.onclick=()=>openWorldModel(c)
-    return b
+// Карта: натискаєш на воду, ліс, землю чи будівлю, і відкривається потрібна вкладка. Кур'єр і варди мають власні розділи.
+let mapped=null,mapTab='river',riverImage=null,pictured,inWorld=false
+const worldModels=(layout.creatures.world||[]),byId=id=>worldModels.find(c=>c.id===id),ofKind=text=>worldModels.filter(c=>RegExp(text).test(c.file))
+const tabModels={trees:ofKind('props_tree/'),towers:ofKind('_tower'),bases:ofKind('_ancient')}
+const tabOf=id=>id==='ground'?'season':Object.keys(tabModels).find(k=>tabModels[k].some(c=>c.id===id))||id
+const tabTexts={towers:t('Одна модель стане на всі 11 веж цієї сторони, побиті теж.'),bases:t('Модель стане замість головної будівлі. Сяйво навколо неї лишиться.'),trees:t('Одна модель стане замість усіх дерев цієї сторони. Бери просту, до 20 000 трикутників.')}
+const madeIds=()=>new Set(worldModels.filter(c=>parts3d[c.file]).map(c=>c.id))
+function mapPanel(){
+  $('seasonBox').hidden=mapTab!=='season';$('riverBox').hidden=mapTab!=='river'
+  for(const key of ['ground','trees'])$(key+'Seasons').replaceChildren(...[['',t('Як у грі')],['winter',t('Зима')],['autumn',t('Осінь')],['spring',t('Весна')],['desert',t('Пустеля')]].map(([v,name])=>{
+    const b=document.createElement('button');b.textContent=name;b.setAttribute('aria-pressed',(land[key]||'')===v);b.onclick=()=>setLand({[key]:v});return b
   }))
+  $('riverOn').checked=!!land.river;if(land.river)$('riverColor').value=land.river
+  $('riverClear').hidden=$('riverSizeBox').hidden=$('riverNote').hidden=!land.picture
+  if(land.picture)$('riverSize').value=land.picture.size
+}
+function markTab(tab){
+  mapTab=tab;$('mapText').textContent=tabTexts[tab]||''
+  for(const b of $('mapTabs').children)b.classList.toggle('active',b.dataset.tab===tab)
+}
+async function mapView(){
+  mapPanel()
+  if(!mapped)return
+  if(pictured!==land.picture?.image){
+    const picture=land.picture,made=await riverPicture(picture)
+    if(picture?.image!==land.picture?.image)return
+    pictured=picture?.image;riverImage=made
+  }
+  mapped.set(land,madeIds(),riverImage)
+}
+// id — те, на що натиснули: вкладка або конкретна модель на карті.
+async function openPlace(id){
+  const tab=tabOf(id),list=tabModels[tab]
+  $('mapBar').hidden=false
+  if(!list){markTab(tab);return openMap()}
+  markTab(tab)
+  const c=byId(id)||list.find(c=>shownModel==='world:'+c.id)||list[0]
+  if(await openWorldModel(list,c)!==false)return
+  // Людина не схотіла кидати незбережене, тож лишаємося там, де воно є.
+  const before=byId(shownModel.slice(6)),old=before&&tabOf(before.id)
+  return tabModels[old]?openPlace(before.id):openPlace('river')
 }
 async function setLand(change){
   const next={...land,...change}
@@ -852,28 +885,37 @@ async function setLand(change){
   // Одразу, щоб дві швидкі зміни не затерли одна одну.
   const before=land;land=next
   try{
-    await storage('world',next);projectStatus()
-    $('worldStatus').textContent=Object.keys(land).length?t('Додано до мода.'):t('Повернуто оригінал.')
-  }catch(e){land=before;$('worldStatus').textContent=e.name==='QuotaExceededError'?t('Не вистачає місця у браузері.'):e.message}
-  worldView()
+    const saving=storage('world',next);await mapView();await saving;projectStatus()
+    $('mapStatus').textContent=Object.keys(land).length?t('Додано до мода.'):t('Повернуто оригінал.')
+  }catch(e){land=before;$('mapStatus').textContent=e.name==='QuotaExceededError'?t('Не вистачає місця у браузері.'):e.message;mapView()}
 }
-function openWorld(){
+async function openMap(){
   requestId++;inWorld=true
   viewer?.stop();$('modelStudio').hidden=$('start').hidden=true
-  $('worldStudio').hidden=$('back').hidden=false
-  $('back').title=t('Назад до головного меню');$('worldStatus').textContent=''
-  worldView();window.scrollTo(0,0)
+  $('mapStudio').hidden=$('back').hidden=false
+  $('back').title=t('Назад до головного меню');$('mapStatus').textContent=''
+  mapPanel()
+  try{
+    if(!mapped){
+      const image=await decode('/map.png')
+      mapped??=mapViewer($('mapCanvas'),image,{pick:openPlace,hover:id=>{$('mapHint').textContent={river:t('Річка'),ground:t('Земля'),trees:t('Дерева')}[id]||byId(id)?.names[lang]||''}})
+    }
+    await mapView()
+  }catch{$('mapStatus').textContent=t('Не вдалося відкрити карту.')}
 }
-async function openWorldModel(c){
-  $('modelModBox').hidden=$('modelWhoBox').hidden=true
+// Кур'єрів чотири, тож над моделлю є перемикач. Варди всі однакові.
+async function openWorldModel(list,c){
+  $('modelModBox').hidden=true
   if(!await openStudio())return
-  $('worldStudio').hidden=true;$('back').title=t('Назад до світу Доти')
-  if(shownModel!=='world:'+c.id&&await show3d('world:'+c.id,()=>viewer.hero('world',c.names[lang],c.id))===false)openWorld()
-  window.scrollTo(0,0)
+  inWorld=true
+  const who=$('modelWho'),show=c=>show3d('world:'+c.id,()=>viewer.hero('world',c.names[lang],c.id))
+  $('mapStudio').hidden=true;$('back').title=t('Назад до головного меню')
+  $('modelWhoBox').hidden=list.length<2
+  who.replaceChildren(...list.map(c=>new Option((parts3d[c.file]?'✓ ':'')+c.names[lang],c.id)))
+  who.onchange=async()=>{await show(byId(who.value));who.value=shownModel.slice(6)}
+  if(shownModel!=='world:'+c.id&&await show(c)===false)return false
+  who.value=c.id
 }
-for(const id of ['worldGround','worldTrees'])$(id).append(...seasonNames().map(([v,name])=>new Option(name,v)))
-$('worldGround').onchange=e=>setLand({ground:e.target.value})
-$('worldTrees').onchange=e=>setLand({trees:e.target.value})
 $('riverOn').onchange=e=>setLand({river:e.target.checked?$('riverColor').value:''})
 $('riverColor').onchange=e=>setLand({river:e.target.value})
 $('riverPresets').append(...['#2f9be0','#16c7b0','#7a3cff','#ff3fa4','#d3141f','#ff7a18','#38c12f','#101820'].map(color=>{
@@ -881,15 +923,30 @@ $('riverPresets').append(...['#2f9be0','#16c7b0','#7a3cff','#ff3fa4','#d3141f','
   b.style.background=b.title=color;b.setAttribute('aria-label',color);b.onclick=()=>{$('riverColor').value=color;setLand({river:color})}
   return b
 }))
-$('openWorld').disabled=!layout.world||!layout.models
-$('openWorld').onclick=openWorld
+$('riverPick').onclick=()=>$('riverFile').click()
+$('riverFile').onchange=async e=>{
+  const file=e.target.files[0];e.target.value=''
+  if(!file)return
+  if(file.size>60*1024*1024){$('mapStatus').textContent=t('Картинка більша за 60 МіБ.');return}
+  $('mapStatus').textContent=t('Готую картинку…')
+  try{await setLand({picture:{...await readRiverFile(file,t('Не вдалося відкрити картинку.')),size:land.picture?.size||1536}});if(land.picture&&file.type==='image/gif')$('mapStatus').textContent=t('Вода в Доті не вміє програвати гіфки, тому взято перший кадр.')}
+  catch(e){$('mapStatus').textContent=e.message}
+}
+$('riverClear').onclick=()=>setLand({picture:null})
+$('riverSize').onchange=e=>setLand({picture:{...land.picture,size:Number(e.target.value)}})
+$('openMap').disabled=!layout.world||!layout.models
+$('openCourier').disabled=$('openWards').disabled=$('openCreeps').disabled=!worldModels.length
+$('openMap').onclick=()=>{window.scrollTo(0,0);openPlace('river')}
+for(const b of $('mapTabs').children)b.onclick=()=>openPlace(b.dataset.tab)
+for(const [id,text] of [['openCourier','donkey'],['openWards','default_ward'],['openCreeps','creeps/|sentinel']])$(id).onclick=()=>{const list=ofKind(text);openWorldModel(list,list.find(c=>shownModel==='world:'+c.id)||list[0]).then(ok=>{if(ok===false)leave()})}
+if(layout.world)$('openMap').querySelector('.cover').style.backgroundImage='url(/map.png)'
 
 function projectStatus(message){
   const count=iconCount()
   const skills=Object.keys(saved).filter(id=>owners.has(id)).length,own=Object.keys(saved).filter(isMod).length
   const cursorTotal=cursorIds.filter(k=>saved[k]).length
   // Для імпортованого мода нулі не показуються: замість них видно, що в ньому є.
-  const edited=mod?[count-skills-own&&t('предмети {n}',{n:count-skills-own}),skills&&t('іконки героїв {n}',{n:skills}),own&&t('іконки мода {n}',{n:own}),voice.count()&&t('звуки {n}',{n:voice.count()}),cursorTotal&&t('курсори в ZIP {n}',{n:cursorTotal}),menuActive()&&t('меню'),partCount()&&t('3D-деталі {n}',{n:partCount()}),Object.keys(land).length&&t('світ Доти')].filter(Boolean):[]
+  const edited=mod?[count-skills-own&&t('предмети {n}',{n:count-skills-own}),skills&&t('іконки героїв {n}',{n:skills}),own&&t('іконки мода {n}',{n:own}),voice.count()&&t('звуки {n}',{n:voice.count()}),cursorTotal&&t('курсори в ZIP {n}',{n:cursorTotal}),menuActive()&&t('меню'),partCount()&&t('3D-деталі {n}',{n:partCount()}),Object.keys(land).length&&t('карта')].filter(Boolean):[]
   $('startStatus').textContent=message||(mod?t('Для правки готово · {list}',{list:edited.join(' · ')||t('змін ще немає')}):t('У моді · предмети {items} · іконки героїв {skills} · звуки {sounds} · курсори в ZIP {cursors}',{items:count-skills,skills,sounds:voice.count(),cursors:cursorTotal})+(menuActive()?' · '+t('меню'):'')+(partCount()?' · '+t('3D-деталі {n}',{n:partCount()}):'')+(rest?' · '+t('інші файли {n}',{n:rest.count}):''))
   if(message){$('characterStatus').textContent=message;$('status').textContent=message;if(!$('voiceStudio').hidden)voice.status(message)}
   $('build').disabled=$('install').disabled=busy||!canBuild()
@@ -1064,9 +1121,8 @@ $('modelStudio').ondrop=e=>{e.preventDefault();$('modelStage').classList.remove(
 
 let requestId=0
 function leave(){
-  if(inWorld&&!$('modelStudio').hidden)return openWorld()
   inWorld=false
-  viewer?.stop();$('modelStudio').hidden=$('worldStudio').hidden=true
+  viewer?.stop();$('modelStudio').hidden=$('mapStudio').hidden=$('mapBar').hidden=true
   if(pack){
     if(!voice.leave())return
     pack=null;$('announcerBar').hidden=true
@@ -1183,6 +1239,8 @@ function cover(id,keys){
 $('itemCount').textContent=t('{n} іконок · перегляд магазину',{n:items.length})
 $('skillCount').textContent=t('{n} героїв · іконки, портрети, озвучення та звуки',{n:heroes.length})
 cover('itemCover',['blink','rapier','butterfly'])
+if(layout.world)for(const [id,name] of [['courierCover','courier'],['creepCover','roshan']]){const img=new Image();img.alt='';img.src='/'+name+'.png';$(id).append(img)}
+cover('wardCover',['ward_observer','ward_sentry'].filter(id=>gallery[id]))
 projectStatus()
 if(heroes.length){
   portraits=await (await fetch('/portraits')).json()

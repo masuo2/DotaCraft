@@ -173,6 +173,10 @@ export async function decodeProject(file){
     world={}
     for(const key of ['ground','trees'])if(data.world[key]){need(['winter','autumn','spring','desert'].includes(data.world[key]));world[key]=data.world[key]}
     if(data.world.river)world.river=color(data.world.river)
+    if(data.world.picture){
+      const {image,size}=data.world.picture
+      world.picture={image:base64(image,21000000,pngStart),size:number(size,256,8192)}
+    }
   }
   if(data.effects!=null){
     need(isObject(data.effects)&&Object.keys(data.effects).length<=300)
@@ -422,7 +426,7 @@ export async function projectsDialog(projects,{unsaved,mayLeave,busy,checkImage,
       row.className='project';row.classList.toggle('active',active);row.dataset.id=p.id
       name.value=p.name;name.maxLength=60;name.setAttribute('aria-label',t('Назва проєкту'))
       name.onchange=()=>run(async()=>{await projects.rename(p.id,name.value);await show();status(t('Назву збережено.'))})
-      info.textContent=[active?t('Відкрито зараз'):'',p.icons?t('іконки {n}',{n:p.icons}):'',p.sounds?t('звуки {n}',{n:p.sounds}):'',p.cursors?t('курсори {n}',{n:p.cursors}):'',p.menu?t('меню'):'',p.models?t('3D-деталі {n}',{n:p.models}):'',p.effects?t('ефекти героїв {n}',{n:p.effects}):'',p.world?t('світ Доти'):'',p.contents?t('у моді: {list}',{list:countText(p.contents)}):p.rest?t('інші файли {n}',{n:p.rest}):'',
+      info.textContent=[active?t('Відкрито зараз'):'',p.icons?t('іконки {n}',{n:p.icons}):'',p.sounds?t('звуки {n}',{n:p.sounds}):'',p.cursors?t('курсори {n}',{n:p.cursors}):'',p.menu?t('меню'):'',p.models?t('3D-деталі {n}',{n:p.models}):'',p.effects?t('ефекти героїв {n}',{n:p.effects}):'',p.world?t('карта'):'',p.contents?t('у моді: {list}',{list:countText(p.contents)}):p.rest?t('інші файли {n}',{n:p.rest}):'',
         p.icons||p.sounds||p.cursors||p.menu||p.rest||p.contents||p.models||p.effects||p.world?'':t('порожній'),t('змінено {date}',{date:new Date(p.updated).toLocaleString(lang==='en'?'en-GB':lang,{dateStyle:'short',timeStyle:'short'})})].filter(Boolean).join(' · ')
       tools.className='tools'
       const button=(text,kind,action)=>{

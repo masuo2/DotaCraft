@@ -15,7 +15,8 @@
 
 - **Put your own model in place of a hero.** Drop in a `.glb` or an anime `.vrm` and it runs and fights with the hero's animations. If it has a human skeleton (VRM, Mixamo, Garry's Mod), it snaps to the bones by itself. No model of your own? Pick one of seven in the library.
 - **Swap creatures:** Broodmother's spiderlings, Invoker's forge spirits, the Brewmaster spirits, Beastmaster's boar, hawk and dinosaur, Lone Druid's bear and more.
-- **Change the world:** your own courier, wards and trees, winter or autumn on the map, a river of any colour.
+- **Use your own courier, wards, creeps and even Roshan.**
+- **Rebuild the map:** click right on it to change the river, ground, trees, towers and the Ancient. You can put your own picture on the river.
 - **Recolour a hero's effects.** Pick a colour and all of the hero's spells take it.
 - **Dig into the bones.** Open a model, look at its skeleton, add bones, fix the weights or the shape. A bit like Blender, just simpler.
 - **Stick things onto hero items:** a cube on an axe, your model instead of a sword, another colour. You can hide the original.

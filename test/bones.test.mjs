@@ -3,6 +3,7 @@ import {test,before,after} from 'node:test'
 import assert from 'node:assert/strict'
 import {startEditor,dota} from './helpers.mjs'
 
+const gif='R0lGODlhCAAIAPf/MQAA/fwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAPwAAAD/ACH/C05FVFNDQVBFMi4wAwEAAAAh+QQEFAAfACwAAAAACAAIAAAIDwADCBxIsKDBgwgTKkwYEAAh+QQFFAD/ACwAAAAACAAIAAAIDwABCBxIsKDBgwgTKkwYEAA7'
 let editor
 before(async()=>{editor=await startEditor()},{timeout:200000})
 after(async()=>{await editor?.close()})
@@ -100,23 +101,57 @@ test('істоту героя можна замінити й зібрати в �
   assert.deepEqual(p.errors,[])
 })
 
-test('світ Доти: пора року, річка, свій кур’єр і дерева йдуть у мод і переживають перезавантаження',{skip:!dota&&'немає Dota 2',timeout:200000},async()=>{
-  const p=await editor.page('world'),pick=(id,v)=>p.run(`(e=>{e.value=${JSON.stringify(v)};e.dispatchEvent(new Event('change'))})(document.querySelector('#${id}'))`)
-  const model=async i=>{
-    await p.run(`document.querySelectorAll('#worldModels button')[${i}].click()`)
-    await p.see("!document.querySelector('#workPanel').hidden&&/Готово/.test(document.querySelector('#modelStatus').textContent)",60000)
+test('кріпи й Рошан мають свій розділ, а мегакріп змінюється разом зі звичайним',{skip:!dota&&'немає Dota 2',timeout:150000},async()=>{
+  const p=await editor.page('creeps'),status=(re,ms=60000)=>p.see(`${re}.test(document.querySelector('#modelStatus').textContent)`,ms)
+  await p.click('openCreeps');await p.see("/Рошан/.test(document.querySelector('#modelName').textContent)&&!document.querySelector('#workPanel').hidden",60000)
+  assert.equal(await p.run("document.querySelector('#modelWho').options.length"),8)
+  for(const [i,name] of [[0,'Рошан'],[2,'Кріп Світла, ближній бій'],[5,'Кріп Темряви, дальній бій']]){
+    if(i)await p.run(`(e=>{e.selectedIndex=${i};e.dispatchEvent(new Event('change'))})(document.querySelector('#modelWho'))`)
+    await p.see(`document.querySelector('#modelName').textContent.includes(${JSON.stringify(name)})&&!document.querySelector('#workPanel').hidden&&/Готово/.test(document.querySelector('#modelStatus').textContent)`,60000)
+    await p.run("document.querySelector('[data-shape=box]').click()");await p.see("document.querySelectorAll('#workList .layerRow').length===2")
+    await p.click('workSave');await status('/Істоту замінено/')
+  }
+  const files=await p.build(),lane='models/creeps/lane_creeps/'
+  for(const f of ['models/creeps/roshan/roshan',...['radiant_melee','radiant_melee_mega','radiant_flagbearer','radiant_flagbearer_mega'].map(n=>lane+'creep_radiant_melee/'+n),lane+'creep_bad_ranged/lane_dire_ranged',lane+'creep_bad_ranged/lane_dire_ranged_mega'])assert.ok(files.has(f+'.vmdl_c'),f)
+  assert.deepEqual(p.errors,[])
+})
+
+test('карта: пора року, картинка на річці, вежі, база й кур’єр ідуть у мод і переживають перезавантаження',{skip:!dota&&'немає Dota 2',timeout:240000},async()=>{
+  const p=await editor.page('world'),is=(files,f)=>assert.ok(files.has(f),f)
+  const tab=name=>p.run(`document.querySelector('[data-tab=${name}]').click()`),active=()=>p.run("document.querySelector('#mapTabs .active').dataset.tab")
+  const season=(row,name)=>p.run(`[...document.querySelectorAll('#${row}Seasons button')].find(b=>b.textContent===${JSON.stringify(name)}).click()`)
+  const cube=async()=>{
+    await p.see("!document.querySelector('#modelStudio').hidden&&!document.querySelector('#workPanel').hidden&&/Готово/.test(document.querySelector('#modelStatus').textContent)",60000)
     await p.run("document.querySelector('[data-shape=box]').click()");await p.see("document.querySelectorAll('#workList .layerRow').length===2")
     await p.click('workSave');await p.see("/Істоту замінено/.test(document.querySelector('#modelStatus').textContent)")
-    await p.click('back');await p.see("!document.querySelector('#worldStudio').hidden")
   }
-  await p.click('openWorld');await pick('worldGround','winter');await p.see("/Додано/.test(document.querySelector('#worldStatus').textContent)")
-  await pick('worldTrees','winter');await p.run("document.querySelectorAll('#riverPresets button')[2].click()");await p.see("document.querySelector('#riverOn').checked")
-  await model(0);await model(6)
-  await p.reload();await p.click('openWorld')
-  assert.equal(await p.run("[...document.querySelectorAll('#worldGround,#worldTrees,#riverColor')].map(e=>e.value).join()"),'winter,winter,#7a3cff')
-  const files=await p.build(),is=f=>assert.ok(files.has(f),f)
-  for(const f of ['materials/blends/mod_radiant_000.vmat_c','materials/water/water_generic_000.vmat_c','models/props_gameplay/donkey.vmdl_c','models/props_tree/tree_oak_01.vmdl_c'])is(f)
+  await p.click('openCourier');await cube();await p.click('back');await p.see("!document.querySelector('#start').hidden")
+  await p.click('openMap');await p.see("document.querySelector('#mapCanvas').width===1024&&!!document.querySelector('#mapCanvas').onclick",20000)
+  await tab('season');await p.see("!document.querySelector('#seasonBox').hidden")
+  await season('ground','Зима');await p.see("document.querySelector('#groundSeasons [aria-pressed=true]').textContent==='Зима'")
+  await season('trees','Осінь');await p.see("document.querySelector('#treesSeasons [aria-pressed=true]').textContent==='Осінь'")
+  // З гіфки береться перший кадр, і редактор про це каже.
+  await p.run(`(f=>{const d=new DataTransfer();d.items.add(new File([Uint8Array.from(atob('${gif}'),c=>c.charCodeAt(0))],'a.gif',{type:'image/gif'}));f.files=d.files;f.dispatchEvent(new Event('change'))})(document.querySelector('#riverFile'))`)
+  await p.see("!document.querySelector('#riverClear').hidden",20000)
+  await p.see("/перший кадр/.test(document.querySelector('#mapStatus').textContent)")
+  // Клік по самій карті відкриває вкладку того, що під мишкою.
+  const hit=async(x,y,name)=>{await p.run(`(c=>{const r=c.getBoundingClientRect();c.onclick({clientX:r.x+r.width*${x},clientY:r.y+r.height*${y}})})(document.querySelector('#mapCanvas'))`);assert.equal(await active(),name)}
+  await hit(.37,.43,'river');await hit((-3008+9472)/18944,(9472+2744)/18944,'towers');await cube()
+  assert.equal(await p.run("document.querySelector('#modelWho').value"),'world-radiant_tower002')
+  await tab('river');await p.see("!document.querySelector('#mapStudio').hidden");await hit((5528+9472)/18944,(9472-5000)/18944,'bases')
+  await p.see("/Темряви/.test(document.querySelector('#modelName').textContent)",60000);await cube()
+  await tab('trees');await p.see("/Дерева Світла/.test(document.querySelector('#modelName').textContent)",60000)
+  await p.run("(e=>{e.selectedIndex=1;e.dispatchEvent(new Event('change'))})(document.querySelector('#modelWho'))");await p.see("/Дерева Темряви/.test(document.querySelector('#modelName').textContent)",60000);await cube()
+  await p.click('back');await p.see("document.querySelector('#mapBar').hidden&&!document.querySelector('#start').hidden")
+  await p.reload();await p.click('openMap');await p.see("!document.querySelector('#riverClear').hidden")
+  const files=await p.build()
+  for(const f of ['materials/blends/mod_radiant_000.vmat_c','materials/water/water_generic_000.vmat_c','models/props_gameplay/donkey.vmdl_c','models/props_structures/dire_ancient_base001.vmdl_c',
+    'models/props_structures/radiant_tower002.vmdl_c','models/props_structures/default/radiant_tower002_dest_lvl1.vmdl_c','models/props_structures/default/radiant_tower002_dest_lvl2.vmdl_c'])is(files,f)
+  assert.ok(!files.has('models/props_structures/dire_tower002.vmdl_c'))
+  assert.ok([...files].some(([f,data])=>/^materials\/dotacraft\/river\/picture_color.*vtex_c$/.test(f)&&data.length>3e5))
+  // Без власних хвиль вода в грі чорна.
+  assert.ok([...files.keys()].some(f=>/^materials\/water\/.*normal.*vtex_c$/.test(f)))
   // Свої дерева Темряви важливіші за сезонні, і в усіх одна модель.
-  for(const n of ['004','004b','007','008']){is('models/props_tree/dire_tree'+n+'.vmdl_c');assert.ok(files.get('models/props_tree/dire_tree'+n+'.vmdl_c').includes('dotacraft/dire_tree004'),n)}
+  for(const n of ['004','004b','007','008']){is(files,'models/props_tree/dire_tree'+n+'.vmdl_c');assert.ok(files.get('models/props_tree/dire_tree'+n+'.vmdl_c').includes('dotacraft/dire_tree004'),n)}
   assert.deepEqual(p.errors,[])
 })
