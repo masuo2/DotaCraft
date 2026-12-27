@@ -101,8 +101,8 @@ export async function voiceEditor(storage,refresh,modSounds={}){
     original.load()
     $('wholeGroup').checked=false
     display(saved[input.value])
-    $('soundHelp').textContent=inMod?t('Звук автора мода. Без заміни він увійде у VPK таким самим.'):soundMode?t('Один файл може звучати в кількох діях. Заміна діє скрізь, де використано цей файл.'):pack?t('Звучить, лише якщо в Dota 2 вибрано цей набір.'):t('Гра вибирає репліки з кількох варіантів. Для деяких героїв це звуки або свист.')
-    status(group.shared?t('Цей звук також використовують інші герої. Заміна торкнеться і їх.'):t('Варіант {n} з {total} · зміни почують лише у твоєму клієнті.',{n:input.selectedIndex+1,total:group.lines.length}))
+    $('soundHelp').textContent=inMod?t('Це звук автора мода. Не заміниш, він так і лишиться.'):soundMode?t('Той самий звук може бути в кількох діях. Заміниш тут, зміниться всюди.'):pack?t('Звучить, лише якщо в Dota 2 вибрано цей набір.'):t('На одну дію є кілька реплік, і гра бере їх випадково. Деякі герої не говорять, а гарчать чи свистять.')
+    status(group.shared?t('Цей звук є і в інших героїв. Зміниться й у них.'):t('Варіант {n} з {total} · чутимеш тільки ти.',{n:input.selectedIndex+1,total:group.lines.length}))
   }
   $('baseVoice').onclick=()=>{
     original.hidden=false
@@ -135,7 +135,7 @@ export async function voiceEditor(storage,refresh,modSounds={}){
     $('wholeLabel').textContent=t('Усі варіанти дії «{name}» ({n})',{name:t(g.label),n:g.lines.length})
     selectLine()
   }
-  function discard(){return !dirty||confirm(t('Залишити незбережений дубль і перейти далі?'))}
+  function discard(){return !dirty||confirm(t('Дубль не збережено, він зникне. Піти далі?'))}
   input.onchange=()=>{
     if(!discard()){input.value=input.dataset.prev;return}
     input.dataset.prev=input.value;selectLine()
@@ -153,8 +153,8 @@ export async function voiceEditor(storage,refresh,modSounds={}){
     locked=false
   }
   function fail(e){
-    status(e.name==='NotAllowedError'?t('Дозволь доступ до мікрофона в браузері або імпортуй аудіо.'):
-      e.name==='NotFoundError'?t('Мікрофон не знайдено. Можна імпортувати аудіо.'):
+    status(e.name==='NotAllowedError'?t('Браузер не пускає до мікрофона. Дозволь доступ або візьми готовий файл.'):
+      e.name==='NotFoundError'?t('Мікрофона не видно. Можна взяти готовий файл.'):
       e.name==='EncodingError'?t('Не вдалося прочитати звук. Спробуй WAV або MP3.'):e.message)
   }
   async function processTake(blob,ticket){
@@ -164,7 +164,7 @@ export async function voiceEditor(storage,refresh,modSounds={}){
       const wav=await pcm(blob)
       if(ticket!==epoch)return
       display(wav,true)
-      status(t('Тривалість {s} с · прослухай і збережи дубль.',{s:((wav.size-44)/88200).toFixed(1)}))
+      status(t('{s} с · послухай і збережи, якщо подобається.',{s:((wav.size-44)/88200).toFixed(1)}))
     }catch(e){if(ticket===epoch)fail(e)}
     finally{if(ticket===epoch){locked=false;buttons()}}
   }

@@ -374,11 +374,11 @@ export async function projectsDialog(projects,{unsaved,mayLeave,busy,checkImage,
         const data=await projects.load(p.id),a=document.createElement('a')
         a.href=URL.createObjectURL(await encodeProject(data));a.download=fileName(data.name);a.click()
         setTimeout(()=>URL.revokeObjectURL(a.href),60000)
-        status(t('Збережено файл «{name}».',{name:a.download})+(active&&unsaved()?' '+t('Незбережені чернетки до нього не ввійшли.'):''))
+        status(t('Збережено файл «{name}».',{name:a.download})+(active&&unsaved()?' '+t('Незбережених чернеток у ньому немає.'):''))
       })
       button(t('Копія'),'copy',async()=>{const made=await projects.copy(p.id);await show();status(t('Створено «{name}».',{name:made.name}))})
       if(!active)button(t('Видалити'),'remove',async()=>{
-        if(!confirm(t('Видалити проєкт «{name}» з усіма правками? Повернути його можна буде лише з файлу експорту.',{name:p.name})))return
+        if(!confirm(t('Видалити «{name}» разом з усіма правками? Повернути вийде, тільки якщо є файл експорту.',{name:p.name})))return
         await projects.remove(p.id);await show();status(t('Проєкт «{name}» видалено.',{name:p.name}))
       })
       row.append(name,info,tools)
@@ -406,7 +406,7 @@ export async function projectsDialog(projects,{unsaved,mayLeave,busy,checkImage,
       if(data.menu.photo)images.push(png+data.menu.photo)
       try{for(const src of images)await checkImage(src)}catch{throw broken()}
       const made=await projects.add(data.name,data)
-      await show();status(t('Імпортовано «{name}». Натисни «Відкрити», щоб перейти до нього.',{name:made.name})+(data.mod?' '+t('Файлів у моді: {n} ({list}). Усе, чого ти не зміниш, увійде у VPK таким самим.',{n:data.mod.files.length,list:countText(made.contents)}):''))
+      await show();status(t('Імпортовано «{name}». Натисни «Відкрити», щоб перейти до нього.',{name:made.name})+(data.mod?' '+t('Файлів у моді: {n} ({list}). Чого не зміниш, те лишиться як було.',{n:data.mod.files.length,list:countText(made.contents)}):''))
     },true)
   }
   await show()

@@ -1,58 +1,59 @@
 <p align="center"><img src="docs/logo.svg" width="140" alt="DotaCraft logo"></p>
 
-<h1 align="center">DotaCraft — Dota 2 mod editor and skin maker</h1>
+<h1 align="center">DotaCraft: Dota 2 mod editor and skin maker</h1>
 
-<p align="center">A Dota 2 mod editor for Windows: icons, portraits, voice lines, sounds, menu background and 3D models.<br>Make your own Dota 2 skins and mods: edit everything in your browser and export a VPK.</p>
+<p align="center">Change icons, portraits, voice lines, sounds, the menu background and even the heroes themselves.<br>You do it all in the browser and get a ready VPK.</p>
 
 <p align="center"><b><a href="https://github.com/masuo2/DotaCraft/releases/latest">Download</a></b> · <a href="https://masuo2.github.io/DotaCraft/en/">Website</a> · <a href="docs/guide.md">Guide (Ukrainian)</a> · <a href="README.md">Українська</a></p>
 
 > [!IMPORTANT]
-> **Unpack the archive first, or DotaCraft will not start.** Right-click the ZIP → “Extract All”, open the unpacked folder and run `DotaCraft.cmd` there. It does not work from inside the archive.
+> **Unpack the archive first!** Nothing will start from inside the ZIP. Right-click it → “Extract All”, then run `DotaCraft.cmd` from the new folder.
 
 ![A custom model in place of Axe](docs/replaced.png)
 
-## Features
+## What you can do
 
-- **Item and ability icons:** tinting, effects, layers, pixel drawing, PNG import.
-- **Heroes:** three portraits, main voice lines and ability sounds. Record with a microphone or import audio.
-- **Kill streaks and announcer:** your own First Blood, Rampage and other lines, for the default and extra announcer packs.
-- **Main menu:** your own photo, GIF or video, and hidden event banners.
-- **Your model instead of a hero:** put your `.glb` in a hero's place and it moves with the hero's animations. An anime `.vrm` or a Mixamo model snaps to the hero's bones by itself. A ready-made anime skin for Huskar is included.
-- **3D workshop:** add shapes or your own model to hero items, move, rotate, paint, and hide the original.
-- **Bones and shape:** open your model (`.glb`, `.vrm`, `.fbx`), see its bones, add new ones or create a human skeleton, paint weights and sculpt the shape.
-- **Hero creatures:** Broodmother's spiderlings, Invoker's and Brewmaster's spirits, Beastmaster's boar, hawk and Thunderhide, Lone Druid's bear and others can use your model too.
-- **VPK import:** open a finished mod as a project, see everything inside and change its icons, portraits and sounds.
-- **Projects:** separate sets of edits, export to and import from a `.dotacraft` file.
-- **Cursors:** image and click point, exported as a separate ZIP.
-- **Three interface languages:** English, Ukrainian and Russian. The switch is in the top right corner.
+- **Put your own model in place of a hero.** Drop in a `.glb` or an anime `.vrm` and it runs and fights with the hero's animations. If it has a human skeleton (VRM, Mixamo, Garry's Mod), it snaps to the bones by itself. Anime skins for Huskar and Invoker are already inside.
+- **Swap creatures:** Broodmother's spiderlings, Invoker's forge spirits, the Brewmaster spirits, Beastmaster's boar, hawk and dinosaur, Lone Druid's bear and more.
+- **Dig into the bones.** Open a model, look at its skeleton, add bones, fix the weights or the shape. A bit like Blender, just simpler.
+- **Stick things onto hero items:** a cube on an axe, your model instead of a sword, another colour. You can hide the original.
+- **Redraw item and ability icons** with colours, effects, layers and pixel drawing, or just use your own PNG.
+- **Re-voice a hero, the announcer or First Blood.** Record with a microphone or pick a file.
+- **Set your own menu background:** a picture, GIF or video. Event banners can go too.
+- **Change hero portraits and cursors.** Cursors are saved as a separate ZIP.
+- **Open someone's VPK mod,** see what is inside and change what you want.
 
-Everything runs on your computer at 127.0.0.1. The original game files are not changed.
+Your edits live in projects that you can save to a file and move to another PC. The interface comes in English, Ukrainian and Russian.
+
+Everything runs on your computer, and your models and recordings are not sent anywhere. DotaCraft does not touch the original game files.
 
 ## Getting started
 
 You need Windows 10 or 11 and Dota 2 on Steam.
 
-1. Download the ZIP from the [releases page](https://github.com/masuo2/DotaCraft/releases/latest) and **unpack the whole archive**: right-click → “Extract All”.
-2. Run `DotaCraft.cmd` in the unpacked folder. The first launch downloads the tools you are missing (up to 200 MB) and opens the editor.
-3. If a Steam window opens, enable **Dota 2 Workshop Tools DLC** in the DLC tab of Dota 2 properties. The editor runs without it but cannot build a VPK.
-4. Pick a section, change something, add it to the mod and build the VPK.
+1. Get the ZIP from the [releases page](https://github.com/masuo2/DotaCraft/releases/latest) and **unpack it**.
+2. Run `DotaCraft.cmd` in the unpacked folder. The first time, it downloads whatever is missing (up to 200 MB) and opens the editor.
+3. If a Steam window pops up, go to Dota 2 properties → DLC and tick **Dota 2 Workshop Tools DLC**. The editor opens without it but cannot build a VPK.
+4. Change what you like, press “Add to the mod”, then “Build VPK”.
 
-Keep the server window open while you use the editor. If the browser does not open, go to <http://127.0.0.1:4176>.
+Leave the black window open while you work, the editor runs in it. If the browser does not open, go to <http://127.0.0.1:4176>.
 
-The tools are Node.js, Source2Viewer and FFmpeg. They come from their official sources, are checked by SHA-256 and are stored in `%LOCALAPPDATA%\DotaCraft\tools`. No administrator rights are needed.
+What gets downloaded is Node.js, Source2Viewer and FFmpeg. They come from their official pages, are checked by SHA-256 and sit in `%LOCALAPPDATA%\DotaCraft\tools`. You don't need administrator rights.
 
 ## Installing a mod
 
-1. Close Dota 2.
+1. Close Dota.
 2. Add the VPK to [Dota 2 Mod Manager](https://github.com/dota2modmanager/dota2-mod-manager) under My mods.
-3. Start the game. Only you see and hear the changes.
+3. Start the game. Only you see and hear the mod.
 
-## Limits
+## Good to know
 
-- Before replacing a hero with your own model, take off all of the hero's cosmetics, or the model may disappear. Enigma, Morphling and Io cannot be replaced this way.
-- Projects live in your browser profile. Export the important ones to a file.
-- A mod may need rebuilding after a Dota 2 update.
-- Mods change game client files. Use them at your own risk.
+- Before you replace a hero, take off all of its cosmetics, or your model may disappear.
+- Enigma, Morphling and Io can't be replaced completely.
+- If another mod already changes the same hero, turn it off. The two will clash.
+- A Dota update can break a mod. Open your project and build the VPK again.
+- Projects live in the browser. Clear the site data and they are gone, so export the ones you care about.
+- Mods change game client files, and Valve promises nothing about them. Use them at your own risk.
 
 ## Tests
 
@@ -60,10 +61,15 @@ The tools are Node.js, Source2Viewer and FFmpeg. They come from their official s
 npm run test:unit
 ```
 
-These need neither Dota 2 nor the internet. `npm test` also opens the editor in a hidden Chrome and builds test VPKs.
+These are quick and need neither Dota 2 nor the internet. `npm test` runs everything: it also opens the editor in a hidden Chrome and builds test VPKs.
 
-## Licence
+## Licence and credits
 
-The code is under the [MIT licence](LICENSE). It does not cover Dota 2 assets, including images in the screenshots.
+The code is [MIT](LICENSE), do what you like with it. That does not cover Dota 2 files or the game art in the screenshots.
 
-DotaCraft is an unofficial project and is not affiliated with Valve. Dota 2 is a trademark of Valve Corporation.
+Models that come with it:
+
+- **Huskar** (`examples/anime-huskar.glb`): [AvatarSample_D](https://opengameart.org/content/vroid-studio-cc0-models) by VRoid Project, CC0. Pose, bones and texture size changed.
+- **Invoker** (`examples/anime-invoker.glb`): [Armoured Maiden](https://sketchfab.com/3d-models/armoured-maiden-3d-preview-for-gmod-fbb1cd1ced12430ba0ee8d67a6d0a7db), made by warpstar, rigged by 8sianDude, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Textures compressed, animation removed. If you share a mod with it, credit the authors.
+
+DotaCraft is unofficial and not affiliated with Valve. Dota 2 is a trademark of Valve Corporation.

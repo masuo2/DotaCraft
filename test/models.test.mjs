@@ -192,6 +192,15 @@ describe('3D-перегляд',{skip:missing,timeout:240000},()=>{
     for(const n of ['spear','dagger'])assert.ok(!files.includes('models/heroes/huskar/huskar_'+n+'.vmdl_c'),n)
     assert.deepEqual(p.errors,[])
   })
+  test('готовий скін Інвокера з кістками Biped стає на місце героя і складається у VPK',async()=>{
+    const p=await page('maiden'),status=text=>p.see(text+".test(document.querySelector('#modelStatus').textContent)",60000)
+    await p.click('openSkills');await p.click('hero-invoker');await p.click('tabModel');await status('/Готово/')
+    await p.see("!document.querySelector('#workPanel').hidden");await p.click('addAnime');await status('/сама стала на кістки/')
+    await p.click('workSave');await status('/Героя замінено/')
+    const files=[...(await p.build()).keys()]
+    assert.ok(files.includes('models/heroes/invoker/invoker_cape.vmdl_c')||files.includes('models/heroes/invoker/invoker_head.vmdl_c'))
+    assert.ok(files.some(f=>f.startsWith('materials/dotacraft/hero_invoker/')));assert.deepEqual(p.errors,[])
+  })
   test('модель .vrm сама стає на кістки героя, а для несхожого героя редактор це пояснює',async()=>{
     const p=await page('vrm'),file=path.join(dir,'human.vrm');fs.writeFileSync(file,vrm())
     const status=text=>p.see(text+".test(document.querySelector('#modelStatus').textContent)",60000)

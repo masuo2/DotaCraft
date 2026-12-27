@@ -237,7 +237,7 @@ const server=createServer(async(req,res)=>{
     }
     if(/^\/vendor\/three\/(\w+\/)?[\w.]+\.js$/.test(req.url)&&fs.existsSync('.'+req.url))return res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'no-cache'}).end(fs.readFileSync('.'+req.url))
     if(req.url==='/bones.html')return res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'}).end(fs.readFileSync('bones.html'))
-    if(req.url==='/examples/anime-huskar.glb')return res.writeHead(200,{'Content-Type':'model/gltf-binary','Cache-Control':'no-cache'}).end(fs.readFileSync('examples/anime-huskar.glb'))
+    if(['/examples/anime-huskar.glb','/examples/anime-invoker.glb'].includes(req.url))return res.writeHead(200,{'Content-Type':'model/gltf-binary','Cache-Control':'no-cache'}).end(fs.readFileSync(req.url.slice(1)))
     if(req.url==='/dotacraft/status')return res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'}).end(JSON.stringify({app:'DotaCraft',pid:process.pid,version}))
     if(req.url==='/voices')return res.end(JSON.stringify(voice?.groups||{}))
     if(req.url.startsWith('/listen/')&&voice)return voice.preview(req.url.slice(8),res)
@@ -315,7 +315,7 @@ server.on('error',async err=>{
         return
       }
     }catch{}
-    console.error(t('Порт {port} зайнятий. Закрий попереднє вікно сервера DotaCraft і повтори запуск.',{port}))
+    console.error(t('Порт {port} зайнятий. Закрий старе вікно DotaCraft і запусти ще раз.',{port}))
   }else console.error(t('Не вдалося запустити DotaCraft:'),err.message)
   process.exitCode=1
 })

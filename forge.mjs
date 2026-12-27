@@ -221,7 +221,7 @@ const invisible=`"Layer0"
 // Нову сітку з усім скелетом героя несе перша стандартна річ, решта речей порожні.
 export function heroSource({names,meshes},[body,...items],tools){
   const {src}=tools,own=path.basename(body,'.vmdl_c')
-  if(!items.length)throw Error('У цього героя немає стандартних речей, тому замінити його повністю не можна.')
+  if(!items.length)throw Error('У цього героя немає стандартних речей, тож повністю його не заміниш.')
   const list=meshes.map(m=>readMesh(m,names.length))
   if(!list.length)throw Error('У деталі немає змін.')
   if(list.reduce((n,m)=>n+m.index.length/3,0)>100000)throw Error('Завелика 3D-модель: понад 100 000 трикутників.')

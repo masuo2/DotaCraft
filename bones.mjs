@@ -54,8 +54,8 @@ async function read(data,near,kind){
   }
   try{return await new GLTFLoader(manager).parseAsync(buffer,'')}
   catch(e){
-    if(/DRACO|meshopt|KTX2/i.test(e.message))throw Error(t('Модель стиснена. Експортуй її без стиснення Draco, Meshopt і KTX2.'))
-    if(missing)throw Error(t('Бракує файлів моделі. Вибери .gltf разом із .bin і текстурами або експортуй .glb.'))
+    if(/DRACO|meshopt|KTX2/i.test(e.message))throw Error(t('Модель стиснена, такі поки не відкриваються. Збережи її без Draco, Meshopt і KTX2.'))
+    if(missing)throw Error(t('Бракує файлів. Вибери .gltf разом із .bin і текстурами або збережи модель як .glb.'))
     throw Error(t('Не вдалося прочитати модель.'))
   }
 }
@@ -135,7 +135,7 @@ async function show(name,parts,files=[]){
     grid=new THREE.GridHelper(extent*2,20,'#71edc3','#3a4757');grid.position.set(...box.getCenter(V()).setY(box.min.y));scene.add(grid)
     $('info').textContent=info()
     view('front');setMode('look');look()
-    status(bones.length?t('Готово. Клацни на модель, щоб побачити, яка кістка її рухає.'):t('Готово. У цій моделі немає кісток. Їх можна створити в режимі «Суглоби».'))
+    status(bones.length?t('Готово. Клацни на модель, і побачиш, яка кістка рухає це місце.'):t('Готово, але в моделі немає кісток. Зроби їх у «Суглобах».'))
   }catch(e){if(mine===ticket)status(e.message)}
   finally{for(const url of near.values())URL.revokeObjectURL(url)}
 }
@@ -152,7 +152,7 @@ async function human(file){
 }
 function openFiles(list){
   const files=[...list],main=files.find(f=>/\.(glb|gltf|vrm|fbx)$/i.test(f.name))
-  if(!main)return status(files.some(f=>/\.blend$/i.test(f.name))?t('Файл .blend відкриває лише Blender. Збережи його там через File → Export → glTF 2.0.'):t('Вибери модель .glb, .gltf, .vrm або .fbx.'))
+  if(!main)return status(files.some(f=>/\.blend$/i.test(f.name))?t('Файл .blend уміє відкривати тільки Blender. Збережи звідти як glTF 2.0: File → Export.'):t('Вибери модель .glb, .gltf, .vrm або .fbx.'))
   if(files.reduce((n,f)=>n+f.size,0)>300*1024*1024)return status(t('Файли моделі більші за 300 МіБ.'))
   if(changed&&!confirm(t('Є незбережені зміни. Відкрити іншу модель?')))return
   return show(main.name,[{data:main}],files.filter(f=>f!==main))
@@ -356,7 +356,7 @@ $('extrude').onclick=()=>remake(()=>{
   const b=makeBone('bone',end,tail(end));status(t('Кістку додано. Постав її стрілками на місце й розстав ваги.'));return b
 })
 $('splitBone').onclick=()=>remake(()=>{
-  const from=needBone(),kids=from.children.filter(c=>c.isBone);if(kids.length!==1)throw Error(t('Поділити можна кістку, з якої виходить рівно одна наступна.'))
+  const from=needBone(),kids=from.children.filter(c=>c.isBone);if(kids.length!==1)throw Error(t('Цю не поділиш: з кістки має виходити рівно одна наступна.'))
   const b=makeBone(label(from),from,at(from).lerp(at(kids[0]),.5));hang(kids[0],b);status(t('Кістку поділено навпіл.'));return b
 })
 function hang(b,parent){
@@ -370,7 +370,7 @@ function otherSide(n){
 }
 $('mirrorBone').onclick=()=>remake(()=>{
   const top=needBone(),list=[];top.traverse(b=>{if(b.isBone)list.push(b)})
-  if(Math.abs(at(top).x)<extent*.004)throw Error(t('Ця кістка посередині. Вибери кістку руки, ноги чи іншої бічної частини.'))
+  if(Math.abs(at(top).x)<extent*.004)throw Error(t('Ця кістка посередині, дзеркалити нічого. Вибери руку, ногу чи щось збоку.'))
   const pair=new Map()
   for(const b of list){
     const p=at(b),point=V(-p.x,p.y,p.z);let name=otherSide(label(b))
@@ -420,7 +420,7 @@ $('human').onclick=()=>remake(()=>{
     const foot=middle((a,b)=>b<y(.05)&&(a-cx)*s>H*.005)||point(cx+s*H*.06,.02),hip=point(cx+s*H*.055,.5),ankle=V(foot.x,y(.05),Math.min(foot.z,cz+H*.02))
     b=hips;for(const [part,where] of [['UpLeg',hip],['Leg',hip.clone().lerp(ankle,.5).add(V(0,0,H*.006))],['Foot',ankle],['ToeBase',V(foot.x,y(.01),ankle.z+H*.06)]])b=make(name+part,b,where)
   }
-  spread();status(t('Скелет готовий. Постав суглоби точно на місця, а потім ще раз натисни «Розставити ваги автоматично».'));return hips
+  spread();status(t('Скелет є. Підправ суглоби, щоб стали на місця, і ще раз натисни «Розставити ваги автоматично».'));return hips
 })
 // Вагу ділять чотири найближчі кістки: що ближче вершина, то сильніший вплив.
 function spread(){
@@ -446,7 +446,7 @@ function spread(){
   }
   if(!done)throw Error(t('Спочатку додай кістки.'))
 }
-$('autoWeights').onclick=()=>remake(()=>{spread();status(t('Ваги розставлено. Перевір їх у режимі «Поза», а похибки виправ пензлем.'))})
+$('autoWeights').onclick=()=>remake(()=>{spread();status(t('Ваги розставлено. Покрути кістки в «Позі»: де гнеться криво, підмалюй пензлем.'))})
 
 // ---- Кістки на екрані ----
 const shape=(()=>{
@@ -598,7 +598,7 @@ $('remove').onclick=()=>{
   // Частина може тримати інші вузли, тому зі сцени зникає лише її сітка.
   const m=part,at=meshes.indexOf(m),kids=[...m.children],home=m.parent
   const go=()=>{for(const k of kids)home.add(k);home.remove(m);meshes.splice(at,1);part=null},come=()=>{home.add(m);for(const k of kids)m.add(k);meshes.splice(at,0,m)}
-  if(kids.length)return status(t('На цій частині тримаються інші. Сховай її, і вона не потрапить у файл.'))
+  if(kids.length)return status(t('На цій частині тримаються інші, видалити не вийде. Просто сховай, у файл вона не піде.'))
   go();D=null;remember(come,go);listParts();aim()
 }
 let colorBefore=null
@@ -679,7 +679,7 @@ function begin(e,h){
   const d=mesh3d(),flips=$('mirror').checked?[false,true]:[false]
   if(mode==='weights'){
     if(!bone){status(t('Спочатку вибери кістку у списку або клацни на модель із Shift.'));return false}
-    if(!meshes.some(m=>m.isSkinnedMesh&&m.skeleton.bones.includes(bone))){status(t('Ця кістка не тримає модель, тому ваг у неї немає. Вибери іншу.'));return false}
+    if(!meshes.some(m=>m.isSkinnedMesh&&m.skeleton.bones.includes(bone))){status(t('Ця кістка нічого не рухає. Вибери іншу.'));return false}
     stroke={d,flips:[false],touched:new Set(),before:keep(d.ranges.map(r=>r.mesh),['skinIndex','skinWeight']),names:['skinIndex','skinWeight'],skin:skins()}
   }else{
     weld(d)
@@ -791,12 +791,12 @@ for(const name of ['pointerup','pointercancel'])canvas.addEventListener(name,e=>
 
 // ---- Режими й вигляд ----
 const help={
-  look:()=>t('Крути мишкою, наближай коліщатком, пересувай правою кнопкою. Клік по моделі показує її кістку.'),
-  pose:()=>t('Клацни на кістку й поверни її. Так видно, чи гарно гнеться модель. У грі поза не збережеться, бо рухи дає сам герой.'),
-  joints:()=>t('Додавай, видаляй і пересувай кістки. Сама модель при цьому стоїть на місці.'),
-  weights:()=>t('Вибери кістку й малюй по моделі, щоб сказати, що саме вона рухає. Shift і клік вибирає іншу кістку.'),
-  shape:()=>t('Веди пензлем по моделі. Щоб крутити камеру, почни рух повз модель або тримай Shift.'),
-  parts:()=>t('Клацни на частину моделі, щоб пересунути, перефарбувати або прибрати її. Сховані частини не потраплять у файл.')
+  look:()=>t('Крути мишкою, наближай коліщатком, пересувай правою кнопкою. Клацнеш на модель, і покаже кістку.'),
+  pose:()=>t('Клацни на кістку й покрути, щоб глянути, чи гарно все гнеться. У гру ця поза не піде, там рухає герой.'),
+  joints:()=>t('Тут додаєш, видаляєш і пересуваєш кістки. Сама модель не зрушиться.'),
+  weights:()=>t('Вибери кістку й замалюй те, що вона має рухати. Shift і клік вибирає іншу.'),
+  shape:()=>t('Веди пензлем по моделі. Треба покрутити камеру? Тягни повз модель або тримай Shift.'),
+  parts:()=>t('Клацни на частину, а далі пересувай, фарбуй або прибирай. Сховане у файл не піде.')
 }
 function setMode(next){
   mode=next;finish();ring.visible=false
@@ -873,7 +873,7 @@ async function busy(work){
 $('save').onclick=()=>busy(async()=>{
   status(t('Зберігаю модель…'));const url=URL.createObjectURL(new Blob([await pack()],{type:'model/gltf-binary'})),a=document.createElement('a')
   a.href=url;a.download=(title.replace(/[^\p{L}\p{N}_-]+/gu,'_')||'model')+'.glb';a.click();setTimeout(()=>URL.revokeObjectURL(url),60000);changed=false
-  status(t('Модель збережено. Цей файл відкриє і DotaCraft, і Blender.'))
+  status(t('Збережено. Файл відкриється і тут, і в Blender.'))
 })
 const tell=data=>parent.postMessage(data,location.origin)
 $('done').onclick=()=>busy(async()=>{

@@ -247,7 +247,7 @@ function wallTiles(){
   }))
   if(!matches.length){
     const msg=document.createElement('p')
-    msg.textContent=layout.backgrounds.length?t('Нічого не знайдено'):t('Відкрий каталог фонів у Dota 2 Mod Manager і перезапусти DotaCraft.')
+    msg.textContent=layout.backgrounds.length?t('Нічого не знайдено'):t('Порожньо. Відкрий фони в Dota 2 Mod Manager, дай їм завантажитися й перезапусти DotaCraft.')
     $('wallGrid').append(msg)
   }
 }
@@ -419,7 +419,7 @@ $('iconFile').onchange=async e=>{
     base=url;autoTint=false;tint='color';setEffects()
     $('strength').value=0;$('light').value=100
     syncLayers();render()
-    $('status').textContent=t('PNG замінив основу. Збережи іконку для експорту.')
+    $('status').textContent=t('PNG поставлено. Не забудь зберегти іконку.')
   }catch{$('status').textContent=t('Не вдалося прочитати PNG')}
 }
 $('restoreIcon').onclick=()=>{base='';syncLayers();render()}
@@ -533,7 +533,7 @@ function chooseTool(next){
   tool=next
   $('brushTools').hidden=!['pen','erase'].includes(tool)
   $('rangeTools').hidden=!['fill','replace'].includes(tool)
-  $('rangeHelp').textContent=tool==='fill'?t('Натисни на суміжну область'):t('Натисни на колір для заміни по всій іконці')
+  $('rangeHelp').textContent=tool==='fill'?t('Клацни, що залити'):t('Клацни на колір, який треба замінити')
   for(const id of ['pen','pick','erase','fill','replace'])$(id).classList.toggle('active',tool===id)
 }
 for(const id of ['pen','pick','erase','fill','replace'])$(id).onclick=()=>chooseTool(id)
@@ -603,7 +603,7 @@ board.onpointerdown=e=>{
     $('ink').value='#'+Array.from(data.slice(0,3),v=>v.toString(16).padStart(2,'0')).join('')
     chooseTool('pen');return
   }
-  if(!layers[active].visible){$('status').textContent=t('Увімкни видимість шару для малювання');return}
+  if(!layers[active].visible){$('status').textContent=t('Шар сховано. Покажи його, щоб малювати');return}
   remember()
   if(tool==='fill'||tool==='replace'){colorArea(x,y,tool==='fill');render();return}
   board.setPointerCapture(e.pointerId)
@@ -618,7 +618,7 @@ function render(){
     btn.classList.toggle('active',btn.dataset.tone===tint)
     btn.setAttribute('aria-pressed',String(btn.dataset.tone===tint))
   }
-  $('hint').textContent=tint==='white'||tint==='black'?t('За сили 100% і яскравості 100% колір буде суцільним.'):''
+  $('hint').textContent=tint==='white'||tint==='black'?t('Якщо й сила, і яскравість 100%, буде суцільний колір.'):''
   document.querySelectorAll('output').forEach((o,i)=>o.value=controls[i].value+(i?'%':'°'))
   if($('original').naturalWidth)paint($('original'),preview,settings())
   refreshBoard();cursorPreview()
@@ -725,10 +725,10 @@ $('applyAll').onclick=()=>{
     const previous=id===current?structuredClone(settings()):saved[id]
     next[id]=[...values(),previous?.[3]||{},tint,{...previous?.[5],fx:effects()}]
   }
-  update(next,t('Збережено іконок у розділі: {n}. Малюнки залишено на своїх іконках.',{n:ids.length}),saved)
+  update(next,t('Збережено іконок: {n}. Твої малюнки на місці.',{n:ids.length}),saved)
 }
 $('undoAll').onclick=()=>{
-  if(beforeAll)update(beforeAll,t('Попередній склад мода відновлено'))
+  if(beforeAll)update(beforeAll,t('Повернув усе як було'))
 }
 $('build').onclick=async()=>{
   busy=$('build').disabled=true
@@ -837,7 +837,7 @@ function openPack(p){
   $('back').title=t('Назад до головного меню')
   $('packList').hidden=document.querySelector('label[for=packList]').hidden=p.kind==='mod'
   $('packTitle').textContent=p.kind==='mod'?p.name:p.kind==='kills'?t('Серії вбивств'):t('Коментатор')
-  $('packHelp').textContent=p.kind==='mod'?t('Звуки, яких немає в розділах Dota 2. Оригінал можна прослухати й замінити.'):p.kind==='kills'?t('First Blood, Rampage, Godlike та інші вигуки під час серій.'):t('Голос подій матчу: вежі, бараки, Рошан, вибір героїв.')
+  $('packHelp').textContent=p.kind==='mod'?t('Тут звуки, які не підійшли до жодного розділу. Їх можна послухати й замінити.'):p.kind==='kills'?t('First Blood, Rampage, Godlike та інші вигуки під час серій.'):t('Голос подій матчу: вежі, бараки, Рошан, вибір героїв.')
   packOptions();voice.open(p)
   window.scrollTo(0,0)
 }
@@ -884,7 +884,7 @@ async function openStudio(){
     if(mine!==requestId)return false
     $('start').hidden=true;$('modelStudio').hidden=$('back').hidden=false
     viewer.start();return true
-  }catch{projectStatus(t('3D-перегляд не запустився. Перевір, чи ввімкнено WebGL у браузері.'));return false}
+  }catch{projectStatus(t('3D не запустилося. Глянь, чи ввімкнено WebGL у браузері.'));return false}
 }
 // Те, що зараз на полотні: герой, модель мода або свій файл.
 let shownModel=''
@@ -985,7 +985,7 @@ async function openEditor(nextHero,asCursor=false,asFace=false,asMod=false){
   beforeAll=null;$('undoAll').hidden=true
   const target=remembered.get(editorKey())||ids.find(id=>saved[id])||(cursorMode?(cursors.cursor_default?'cursor_default':ids[0]):hero||modMode?ids[0]:'blink')
   select(target,false);grid()
-  $('status').textContent=cursorMode?t('Збережи курсор перед експортом ZIP'):t('Збережи зміни, щоб додати їх до VPK')
+  $('status').textContent=cursorMode?t('Збережи курсор перед експортом ZIP'):t('Збережи, інакше у VPK це не піде')
   $('grid').scrollTop=0
   window.scrollTo(0,0)
 }
@@ -1065,7 +1065,7 @@ if(heroes.length){
 const unsaved=()=>{keepDraft();return drafts.size+(voice.unsaved()?1:0)+(viewer?.dirty()?1:0)}
 const mayLeave=()=>{
   const n=unsaved()
-  return !n||confirm(t('Незбережених чернеток: {n}. Якщо продовжити, вони зникнуть. Продовжити?',{n}))
+  return !n||confirm(t('Є незбережені чернетки: {n}. Підеш далі, і вони зникнуть. Продовжити?',{n}))
 }
 $('language').value=lang
 $('language').onchange=()=>{

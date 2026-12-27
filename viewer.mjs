@@ -96,8 +96,8 @@ export function createViewer({loadMod,saved,store}){
     })
     try{return {...await new GLTFLoader(manager).parseAsync(buffer,''),missing}}
     catch(e){
-      if(/DRACO|meshopt|KTX2/i.test(e.message))throw Error(t('Модель стиснена. Експортуй її без стиснення Draco, Meshopt і KTX2.'))
-      if(missing)throw Error(t('Бракує файлів моделі. Вибери .gltf разом із .bin і текстурами або експортуй .glb.'))
+      if(/DRACO|meshopt|KTX2/i.test(e.message))throw Error(t('Модель стиснена, такі поки не відкриваються. Збережи її без Draco, Meshopt і KTX2.'))
+      if(missing)throw Error(t('Бракує файлів. Вибери .gltf разом із .bin і текстурами або збережи модель як .glb.'))
       throw Error(t('Не вдалося прочитати модель.'))
     }
   }
@@ -180,7 +180,7 @@ export function createViewer({loadMod,saved,store}){
     for(const id of ['modelFit','modelShot'])$(id).disabled=false
     $('modelName').textContent=name
     $('modelInfo').textContent=t('Трикутників: {a} · вершин: {b} · матеріалів: {c} · кісток: {d} · анімацій: {e}',{a:Math.round(triangles),b:vertices,c:materials.size,d:joints.size,e:clips.length})
-    status(missing?t('Модель відкрито, але деяких текстур бракує. Вибери їх разом із файлом .gltf або експортуй .glb.'):t('Готово. Крути мишкою, наближай коліщатком, пересувай правою кнопкою.'))
+    status(missing?t('Модель відкрилась, але без частини текстур. Вибери їх разом із .gltf або збережи модель як .glb.'):t('Готово. Крути мишкою, наближай коліщатком, пересувай правою кнопкою.'))
   }
   // Новий вибір скасовує показ попереднього, якщо той ще завантажується.
   async function open(name,read,side=1,then){

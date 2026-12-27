@@ -197,7 +197,7 @@ select{background:#1c2734;color:inherit;padding:7px;border-radius:6px;max-width:
 <p id="modTotal"></p>
 <div class="tools"><button id="openModIcons"></button><button id="openModSounds"></button><button id="openModModels"></button></div>
 <div id="modFiles"></div>
-<small>Моделі, ефекти, текстури й тексти тут лише для перегляду. У VPK вони ввійдуть без змін.</small>
+<small>Моделі, ефекти, текстури й тексти тут можна тільки подивитися. У VPK вони підуть як є.</small>
 </section>
 </section>
 <section id="heroPicker" hidden>
@@ -226,7 +226,7 @@ select{background:#1c2734;color:inherit;padding:7px;border-radius:6px;max-width:
 <p id="modelStatus" role="status">Вибери модель або відкрий свою.</p><button id="openBones">Кістки й форма</button></div>
 <div class="card" id="workPanel" hidden>
 <div id="workMode"><button id="modeHero">Замінити героя</button><button id="modeItem">Змінити річ</button></div>
-<div id="heroBox"><small>Твоя модель стане замість усього героя. Постав її так, щоб вона збіглася з напівпрозорим героєм. Аніме-модель .vrm або модель Mixamo стане на його кістки сама.</small><button id="addHero" class="primary">＋ Додати свою модель</button><button id="addAnime" hidden>✦ Готовий аніме-скін</button>
+<div id="heroBox"><small>Тут твоя модель замінить героя повністю. Моделі .vrm, Mixamo та Garry's Mod самі стануть на його кістки. Інші підсунь так, щоб збіглися з напівпрозорим героєм.</small><button id="addHero" class="primary">＋ Додати свою модель</button><button id="addAnime" hidden>✦ Готовий аніме-скін</button>
 <label class="check"><input id="modelBend" type="checkbox">Гнути разом із героєм</label><label class="check"><input id="modelKeep" type="checkbox">Залишити зброю героя</label><button id="workTry">▶ Перевірити в русі</button></div>
 <div id="itemBox"><label for="modelPart">Яку річ змінюємо</label><select id="modelPart"></select></div>
 <label class="check"><input id="hideOriginal" type="checkbox"><span id="hideText">Сховати оригінальну модель</span></label>
@@ -262,44 +262,44 @@ select{background:#1c2734;color:inherit;padding:7px;border-radius:6px;max-width:
 <div><label for="variant">Варіант репліки</label><select id="variant"></select>
 <label id="originalLabel" for="originalVoice">Оригінал Dota 2 · RU</label><audio id="originalVoice" controls preload="none"></audio>
 <button id="baseVoice" hidden>Послухати базову версію (EN)</button>
-<small id="soundHelp">Гра вибирає репліки з кількох варіантів. Для деяких героїв це звуки або свист.</small></div>
+<small id="soundHelp">На одну дію є кілька реплік, і гра бере їх випадково. Деякі герої не говорять, а гарчать чи свистять.</small></div>
 <div><div class="tools"><button id="record">● Записати</button><button id="importVoice">Імпорт аудіо</button><input id="voiceFile" type="file" hidden accept="audio/*,.wav,.mp3,.ogg,.webm,.m4a"></div>
 <small>До 15 секунд · WAV, MP3, OGG та інші формати браузера</small>
 <label for="newVoice" id="takeLabel">Твій дубль</label><audio id="newVoice" controls></audio>
 <label><input type="checkbox" id="wholeGroup"><span id="wholeLabel"></span></label>
 <div class="tools"><button id="saveVoice" disabled>Зберегти в моді</button><button id="removeVoice" hidden>Повернути оригінал</button></div></div>
 </div>
-<footer><span id="voiceStatus" role="status">Вибери дію, потім запиши або імпортуй репліку.</span></footer>
+<footer><span id="voiceStatus" role="status">Вибери дію, а тоді записуй або бери готовий файл.</span></footer>
 </article></section>
 <dialog id="projectsDialog" aria-labelledby="projectsTitle">
 <div class="row"><h2 id="projectsTitle">Мої проєкти</h2><button onclick="this.closest('dialog').close()">Закрити</button></div>
-<p><small>Проєкти зберігаються в цьому браузері. Експортуй важливі у файл, щоб мати резервну копію або перенести їх на інший ПК.</small> <small>Готовий мод VPK теж можна імпортувати: він стане новим проєктом.</small></p>
+<p><small>Проєкти лежать у цьому браузері. Важливе краще експортувати у файл: буде запасна копія, і можна перенести на інший комп'ютер.</small> <small>Можна відкрити й чужий VPK, для нього буде новий проєкт.</small></p>
 <div class="tools"><button id="newProject">+ Новий проєкт</button><button id="importProject">Імпорт проєкту або VPK</button><input id="projectFile" type="file" hidden accept=".dotacraft,.vpk"></div>
 <div id="projectList"></div><p id="projectsStatus" role="status"></p></dialog>
 <dialog id="shopDialog">
 <div class="row"><h2>Магазин · макет</h2><button onclick="this.closest('dialog').close()">Закрити</button></div>
-<p>Збережені іконки мода та поточний ескіз. Натисни на предмет для редагування.</p>
+<p>Так іконки виглядатимуть у магазині. Натисни на предмет, щоб його змінити.</p>
 <div id="shopGrid"></div></dialog>
 <dialog id="homeDialog">
 <div class="row"><button onclick="this.closest('dialog').close()">← Назад</button><h2>Фон і події · макет</h2></div>
 <div id="scene"><canvas id="wall" width="1920" height="1080"></canvas><video id="wallVideo" muted loop playsinline autoplay hidden></video><nav>ГОЛОВНА ГЕРОЇ МАГАЗИН ПЕРЕГЛЯД</nav><aside><div id="topBanner">Верхня подія</div><div id="bottomBanner">Нижня подія</div></aside></div>
 <div class="tools"><button id="uploadWall">Імпорт фото</button><input hidden id="wallFile" type="file" accept="image/png,image/jpeg,image/webp"><button id="uploadMovie">GIF або відео</button><input hidden id="movieFile" type="file" accept="image/gif,video/mp4,video/webm,video/quicktime,.gif,.mp4,.webm,.mov"><button id="defaultWall">Стандартний фон</button>
 <label><input type="checkbox" id="showTop" checked>Верхня картка</label><label><input type="checkbox" id="showBottom" checked>Нижня картка</label></div>
-<small>Кадрування по центру 16:9. GIF і відео до 200 МіБ · перші 60 секунд · повтор без звуку · 720p. Перемикачі керують банерами меню.</small>
+<small>Береться середина кадру, 16:9. Гіфка чи відео до 200 МіБ, перші 60 секунд, без звуку, по колу, 720p. Галочки ховають банери меню.</small>
 <details id="wallLibrary"><summary>Готові фони · Dota 2 Mod Manager <span id="wallCount"></span></summary>
-<small>Статичні фони з локального каталогу. Для завантажених відео беремо кадр, для решти — зображення з попереднього перегляду.</small>
+<small>Фони з Dota 2 Mod Manager, тут вони нерухомі. З відео, які ти вже скачав, береться кадр, з інших маленьке прев'ю.</small>
 <input id="wallSearch" type="search" placeholder="Назва фону…" aria-label="Пошук фону">
 <div id="wallGrid"></div></details>
-<footer><span id="wallStatus">Експериментально · вигляд залежить від версії Dota 2</span><button id="saveMenu">Зберегти для VPK</button></footer>
+<footer><span id="wallStatus">Експеримент · після оновлення Доти може поламатися</span><button id="saveMenu">Зберегти для VPK</button></footer>
 </dialog>
 <main hidden id="editor"><section><div class="row"><h2><span id="sectionTitle">Магазин</span> <small id="count"></small></h2><button id="filter">У моді · 0</button></div>
 <div id="heroPanel" hidden><div class="row"><small id="heroInfo"></small><button id="switchHero">← До героїв</button></div></div>
 <input type="search" placeholder="Пошук за назвою, наприклад Blink…" id="search" aria-label="Пошук"><div id="grid"></div></section>
 <article><small>РЕДАКТОР ІКОНКИ</small><h1 id="name"></h1>
 <div id="cursorTools" hidden>
-<div id="cursorTest">Наведи мишу для перевірки курсора</div>
+<div id="cursorTest">Поводи тут мишкою, щоб перевірити курсор</div>
 <div class="tools">Точка кліку <label>X <input id="hotX" type="number" min="0" value="0"></label><label>Y <input id="hotY" type="number" min="0" value="0"></label><button id="cursorDownload">Зібрати ZIP</button></div>
-<small>Клацни на зображенні «Після змін», щоб указати точку кліку. До ZIP увійдуть збережені курсори. Вони встановлюються окремо від VPK.</small>
+<small>Клацни на картинці «Після змін» там, де має бути точка кліку. У ZIP підуть збережені курсори, ставити їх треба окремо від VPK.</small>
 </div>
 <div class="row"><figure><img id="original" alt="Оригінал">Оригінал</figure><figure><canvas id="preview"></canvas>Після змін</figure></div>
 <div class="tools"><button id="tone" class="active">Тонування</button><button id="pixels">Пікселі</button>
@@ -350,7 +350,7 @@ select{background:#1c2734;color:inherit;padding:7px;border-radius:6px;max-width:
 <button id="addLayer">+ Шар</button><button id="upLayer" title="Вище">↑</button><button id="downLayer" title="Нижче">↓</button><button id="deleteLayer">Видалити</button></div>
 <div class="tools"><label><input type="checkbox" id="visibleLayer" checked>Видимий</label>
 <label>Непрозорість <input type="range" id="opacity" value="100"><span id="alphaText">100%</span></label></div>
-<small>Гумка й скидання діють на вибраний шар. Основа завжди під шарами.</small></details>
+<small>Гумка і «Скинути» чіпають тільки вибраний шар. Основа завжди внизу.</small></details>
 </div>
 <div class="row" style="margin-top:24px"><button id="reset">Скинути</button><button id="save">Додати до мода</button></div>
 <footer><span id="status" role="status">Зміни зберігаються в цьому браузері</span><button id="remove" hidden>Вилучити</button></footer>

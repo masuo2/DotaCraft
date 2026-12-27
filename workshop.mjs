@@ -323,7 +323,7 @@ export function createWorkshop({scene,camera,canvas,controls,pause,still,move,lo
       const old=swap?r.anchor.children.filter(o=>o.userData.item.type==='model'&&o.userData.item.name===short):[]
       if(old.length){choose(null);old.forEach(drop)}
       await add(item,true,old.length&&!pose&&!suits(item)?old[0].matrix.clone():null)
-      status(pose||suits({names,data})?t('Модель сама стала на кістки героя. Натисни «Перевірити в русі», а потім «Додати до мода».'):r.whole&&human?t('Модель додано, але підігнати її під цього героя не вдалося: він не схожий на людину. Постав її вручну.'):t('Модель додано. Постав її на місце й натисни «Додати до мода».'))
+      status(pose||suits({names,data})?t('Модель сама стала на кістки. Глянь, як рухається («Перевірити в русі»), і тисни «Додати до мода».'):r.whole&&human?t('Модель додано, але цей герой не схожий на людину, тож сама вона на кістки не стане. Постав її вручну.'):t('Модель додано. Постав як треба й натисни «Додати до мода».'))
     }catch(e){status(e.message)}
   }
   function remove(){if(chosen){const o=chosen;choose(null);drop(o);remember()}}
@@ -489,7 +489,7 @@ export function createWorkshop({scene,camera,canvas,controls,pause,still,move,lo
       if(!s.hide&&!s.objects.length)throw Error(t('Додай фігуру чи модель або сховай оригінал.'))
       await store({...saved(),[r.file]:{hero:hero.key,name:hero.name,...s,build:r.whole?{file:r.file,hero:hero.key,names:r.names,...hero.creature&&{creature:true},...r.keep&&{keep:true},meshes:bake(r)}:{file:r.file,bone:r.bone,hide:s.hide,meshes:bake(r)}}})
       r.dirty=false;mark(r)
-      status(hero.creature?t('Істоту замінено. Натисни «Зібрати VPK», щоб отримати файл.'):r.whole?t('Героя замінено. Натисни «Зібрати VPK», щоб отримати файл.'):t('Деталь додано до мода. Натисни «Зібрати VPK», щоб отримати файл.'))
+      status(hero.creature?t('Істоту замінено. Коли все готово, тисни «Зібрати VPK».'):r.whole?t('Героя замінено. Коли все готово, тисни «Зібрати VPK».'):t('Деталь додано до мода. Коли все готово, тисни «Зібрати VPK».'))
     }catch(e){status(e.name==='QuotaExceededError'?t('Не вистачає місця у браузері.'):e.message)}
     finally{busy=false;panel()}
   }
@@ -527,7 +527,7 @@ export function createWorkshop({scene,camera,canvas,controls,pause,still,move,lo
     $('itemBox').hidden=whole;$('heroBox').hidden=!whole
     $('hideText').textContent=whole?t('Сховати справжнього героя'):t('Сховати оригінальну модель')
     $('modelBend').checked=!!rig.bend;$('modelKeep').checked=!!rig.keep;$('modelKeep').disabled=whole&&!rig.armed.length
-    $('addAnime').hidden=hero?.key!=='huskar'
+    $('addAnime').hidden=!['huskar','invoker'].includes(hero?.key)
     $('workTry').textContent=playing?t('■ Назад до правки'):t('▶ Перевірити в русі')
     const eye=(shown,label,act)=>{
       const b=document.createElement('button')
@@ -590,10 +590,11 @@ export function createWorkshop({scene,camera,canvas,controls,pause,still,move,lo
   $('modelBend').onchange=e=>{rig.bend=e.target.checked;remember()}
   $('modelKeep').onchange=e=>{rig.keep=e.target.checked;remember()}
   $('addAnime').onclick=async()=>{
+    const file='anime-'+hero.key+'.glb'
     try{
-      const response=await fetch('/examples/anime-huskar.glb')
+      const response=await fetch('/examples/'+file)
       if(!response.ok)throw Error(t('Не вдалося прочитати модель.'))
-      await own([new File([await response.blob()],'anime-huskar.glb')])
+      await own([new File([await response.blob()],file)])
     }catch(e){status(e.message)}
   }
   $('workTry').onclick=()=>{if(moving)still();else{choose(null);move()}}
