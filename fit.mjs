@@ -76,7 +76,17 @@ export function heroBones({names,parents,positions}){
 
 // Назви кісток людини, як у VRM: hips, leftUpperArm, leftIndexProximal… Повертає null, якщо не вистачає основних.
 const mixamo={hips:'hips',spine:'spine',spine1:'chest',spine2:'upperChest',neck:'neck',head:'head',shoulder:'Shoulder',arm:'UpperArm',forearm:'LowerArm',hand:'Hand',upleg:'UpperLeg',leg:'LowerLeg',foot:'Foot',toebase:'Toes'}
+// Скелети 3ds Max і Source (Garry's Mod): Bip01 L UpperArm, ValveBiped.Bip01_L_Finger11. Sketchfab дописує в кінці свою назву.
+const biped={pelvis:'hips',spine:'spine',spine1:'chest',spine2:'upperChest',spine4:'upperChest',neck:'neck',neck1:'neck',head:'head',head1:'head',
+  clavicle:'Shoulder',upperarm:'UpperArm',forearm:'LowerArm',hand:'Hand',thigh:'UpperLeg',calf:'LowerLeg',foot:'Foot',toe0:'Toes'}
 export function humanName(name){
+  const b=name.match(/(?:^|[^a-z])(?:valvebiped)?bip0*1[ _.]+(?:([lr])[ _.]+)?([a-z]+\d*)(?![a-z0-9])/i)
+  if(b){
+    const side=b[1]&&(b[1].toLowerCase()==='l'?'left':'right'),part=b[2].toLowerCase(),f=part.match(/^finger([0-4])([12]?)$/)
+    if(f)return side&&side+['Thumb','Index','Middle','Ring','Little'][f[1]]+['Proximal','Intermediate','Distal'][f[2]||0]
+    const known=Object.hasOwn(biped,part)?biped[part]:undefined
+    return known&&!side===/^[a-z]/.test(known)?(side||'')+known:undefined
+  }
   const n=name.replace(/^mixamorig\d*:?/i,'').toLowerCase(),[,side,rest]=n.match(/^(left|right)?(.*)$/)
   if(!side)return /^(hips|spine\d?|neck|head)$/.test(rest)?mixamo[rest]:undefined
   const f=rest.match(/^hand(thumb|index|middle|ring|pinky)([123])$/)

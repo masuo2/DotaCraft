@@ -114,7 +114,8 @@ function writeDmx(elements){
     for(const [name,[type,v]] of fields){
       const list=type.endsWith('_array'),kind=type.replace('_array','')
       parts.push(int(id(name)),Buffer.from([kinds[kind]+(list?32:0)]))
-      if(list)parts.push(int(v.length),...v.map(x=>kind==='string'?text(x):put(kind,x)))
+      // У детальній моделі понад сто тисяч чисел: стільки аргументів за раз push не приймає.
+      if(list){parts.push(int(v.length));for(const x of v)parts.push(kind==='string'?text(x):put(kind,x))}
       else parts.push(kind==='string'?int(id(v)):put(kind,v))
     }
   }

@@ -191,6 +191,8 @@ test('майстерня пише моделі, які можна прочита
   const skin={...good,joints:Buffer.from(new Uint16Array([0,1,0,0,1,0,0,0,1,0,0,0]).buffer).toString('base64'),weights:f([.5,.5,0,0,1,0,0,0,1,0,0,0])}
   assert.ok(meshDmx({bones,names:['root','hand'],meshes:[readMesh(skin,2)],materials:['materials/x.vmat']}).length>dmx.length)
   assert.throws(()=>readMesh(skin,1),/3D-модель/);assert.throws(()=>readMesh({...skin,weights:f([2])},2),/3D-модель/)
+  const many=60000,detailed={position:new Float32Array(many*3),normal:new Float32Array(many*3),uv:new Float32Array(many*2),index:new Uint32Array([0,1,2]),joints:new Uint16Array(many*4),weights:new Float32Array(many*4)}
+  assert.ok(meshDmx({bones,names:['root','hand'],meshes:[detailed],materials:['materials/x.vmat']}).length>many*4*8,'детальна модель')
   assert.throws(()=>meshDmx({bones,bone:'nope',meshes:[],materials:[]}),/кістки/)
   const big=Buffer.from(image);big.writeUInt32BE(4096,16)
   for(const spoil of [{index:Buffer.from(new Uint32Array([0,1,9]).buffer).toString('base64')},{position:f([NaN,0,0,1,0,0,0,1,0])},{uv:f([0])},{image:'AAAA'},{image:big.toString('base64')}])assert.throws(()=>readMesh({...good,...spoil}),/3D-модел/)
@@ -238,4 +240,7 @@ test('людина стає на суглоби героя, хоч би як Val
   assert.equal(heroBones({names:['root','wing_L','wing_R','head'],parents:[-1,0,0,0]}),null)
   assert.equal(humanName('mixamorig:LeftForeArm'),'leftLowerArm');assert.equal(humanName('mixamorigRightHandPinky2'),'rightLittleIntermediate')
   assert.equal(humanName('Cube'),undefined)
+  for(const [from,to] of [['ValveBiped.Bip01_L_UpperArm_default_p_ears_skeleton','leftUpperArm'],['ValveBipedBip01_R_Finger41_x','rightLittleIntermediate'],
+    ['Bip01 R Calf','rightLowerLeg'],['ValveBiped.Bip01_Spine4','upperChest'],['ValveBiped.Bip01_L_Finger0','leftThumbProximal'],['Bip01','' ],['ValveBiped.Anim_Attachment_RH','']])
+    assert.equal(humanName(from)||'',to,from)
 })
