@@ -160,7 +160,7 @@ export async function decodeProject(file){
           }
           return item
         }),
-        build:{file,...names?{hero:p.hero,names,...p.keep&&{keep:true}}:{bone:p.build.bone,hide:!!p.hide},meshes:meshes(p.build.meshes).map(m=>({...mesh(m),...names&&skin(m),...m.mask!==undefined&&{mask:base64(m.mask,8000000,pngStart)},shine:number(m.shine,0,1),glow:number(m.glow,0,1)}))}
+        build:{file,...names?{hero:p.hero,names,...p.build.creature===true&&{creature:true},...p.keep&&{keep:true}}:{bone:p.build.bone,hide:!!p.hide},meshes:meshes(p.build.meshes).map(m=>({...mesh(m),...names&&skin(m),...m.mask!==undefined&&{mask:base64(m.mask,8000000,pngStart)},shine:number(m.shine,0,1),glow:number(m.glow,0,1)}))}
       }]
     }))
   }

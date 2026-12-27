@@ -5,7 +5,8 @@ import {announcers} from './announcer.mjs'
 import {transcode} from './movie.mjs'
 import {pack,unpack} from './vpk.mjs'
 import {modelLibrary} from './models.mjs'
-import {modelSource,heroSource} from './forge.mjs'
+import {modelSource,heroSource,creatureSource} from './forge.mjs'
+import {creatures} from './creatures.mjs'
 import {iconSize,importVpk,modIcon,modSound,readBody} from './importer.mjs'
 import {cursorLibrary} from './cursors.mjs'
 import {localBackgrounds} from './backgrounds.mjs'
@@ -121,6 +122,7 @@ let models
 try{models=modelLibrary({game,pak,cache,vrf,heroes})}
 catch(err){console.warn(t('3D-моделі недоступні'),t(err.message))}
 layout.models=!!models
+layout.creatures=models?creatures:{}
 // Load the entire gallery before browsing, including the last row.
 const gallery=JSON.stringify(Object.fromEntries(list.map(id=>[
   id,'data:image/png;base64,'+fs.readFileSync(png(id),'base64')
@@ -160,6 +162,12 @@ function compile({$menu:menu={},$voices:voices=[],$rest:rest=[],$models:parts=[]
     const folders=[]
     const hidden=[]
     for(const part of parts){
+      if(part.names&&part.creature){
+        const {vmdl,folder}=creatureSource(part,{src,pak,vrf})
+        if(files.includes(part.file))throw Error('Цю деталь не можна замінити.')
+        sources.push(vmdl);folders.push(folder);files.push(part.file)
+        continue
+      }
       if(part.names){
         const made=heroSource(part,part.files,{src,pak,vrf})
         if(made.files.some(f=>files.includes(f)))throw Error('Цю деталь не можна замінити.')
@@ -228,13 +236,14 @@ const server=createServer(async(req,res)=>{
       return res.writeHead(200,{'Content-Type':'model/gltf-binary'}).end(glb)
     }
     if(/^\/vendor\/three\/(\w+\/)?[\w.]+\.js$/.test(req.url)&&fs.existsSync('.'+req.url))return res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'no-cache'}).end(fs.readFileSync('.'+req.url))
+    if(req.url==='/bones.html')return res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'}).end(fs.readFileSync('bones.html'))
     if(req.url==='/examples/anime-huskar.glb')return res.writeHead(200,{'Content-Type':'model/gltf-binary','Cache-Control':'no-cache'}).end(fs.readFileSync('examples/anime-huskar.glb'))
     if(req.url==='/dotacraft/status')return res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'}).end(JSON.stringify({app:'DotaCraft',pid:process.pid,version}))
     if(req.url==='/voices')return res.end(JSON.stringify(voice?.groups||{}))
     if(req.url.startsWith('/listen/')&&voice)return voice.preview(req.url.slice(8),res)
     if(req.url.startsWith('/base-voice/')&&voice)return voice.preview(req.url.slice(12),res,true)
     if(req.url==='/recording.mjs')return res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'no-store'}).end(fs.readFileSync('recording.mjs'))
-    if(['/projects.mjs','/i18n.mjs','/viewer.mjs','/workshop.mjs','/skin.mjs','/fit.mjs'].includes(req.url))return res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'no-store'}).end(fs.readFileSync(req.url.slice(1)))
+    if(['/projects.mjs','/i18n.mjs','/viewer.mjs','/workshop.mjs','/skin.mjs','/fit.mjs','/bones.mjs'].includes(req.url))return res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'no-store'}).end(fs.readFileSync(req.url.slice(1)))
     if(req.url==='/portraits')return res.end(portraits)
     if(req.url.startsWith('/wall/')||req.url.startsWith('/movie/'))return walls.serve(req.url,res)
     if(req.url.startsWith('/skills/')){
@@ -257,6 +266,10 @@ const server=createServer(async(req,res)=>{
       // Склад героя сервер бере сам: із запиту приходить лише його назва.
       for(const part of data.$models||[])if(part.names){
         if(!Array.isArray(part.names)||part.names.length>1000||!heroes.some(h=>h.key===part.hero))throw Error('Невідомий герой')
+        if(part.creature){
+          if(!creatures[part.hero]?.some(c=>c.file===part.file))throw Error('Цю деталь не можна замінити.')
+          continue
+        }
         const weapons=part.keep===true?await models.weapons(part.hero):[]
         part.files=(await models.parts(part.hero)).filter(f=>!weapons.includes(f))
       }

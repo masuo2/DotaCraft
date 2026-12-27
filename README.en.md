@@ -19,6 +19,8 @@
 - **Main menu:** your own photo, GIF or video, and hidden event banners.
 - **Your model instead of a hero:** put your `.glb` in a hero's place and it moves with the hero's animations. An anime `.vrm` or a Mixamo model snaps to the hero's bones by itself. A ready-made anime skin for Huskar is included.
 - **3D workshop:** add shapes or your own model to hero items, move, rotate, paint, and hide the original.
+- **Bones and shape:** open your model (`.glb`, `.vrm`, `.fbx`), see its bones, add new ones or create a human skeleton, paint weights and sculpt the shape.
+- **Hero creatures:** Broodmother's spiderlings, Invoker's and Brewmaster's spirits, Beastmaster's boar, hawk and Thunderhide, Lone Druid's bear and others can use your model too.
 - **VPK import:** open a finished mod as a project, see everything inside and change its icons, portraits and sounds.
 - **Projects:** separate sets of edits, export to and import from a `.dotacraft` file.
 - **Cursors:** image and click point, exported as a separate ZIP.

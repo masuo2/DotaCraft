@@ -9,7 +9,7 @@ import {kinds} from '../projects.mjs'
 
 const read=f=>fs.readFileSync(new URL('../'+f,import.meta.url),'utf8')
 const cyrillic=/[а-яіїєґ]/i
-const client=['editor.mjs','recording.mjs','projects.mjs','viewer.mjs','workshop.mjs','skin.mjs','fit.mjs']
+const client=['editor.mjs','recording.mjs','projects.mjs','viewer.mjs','workshop.mjs','skin.mjs','fit.mjs','bones.mjs']
 const server=['server.mjs','catalog.mjs','character.mjs','announcer.mjs','importer.mjs','models.mjs','forge.mjs','vpk.mjs','movie.mjs','menu.mjs','cursors.mjs','backgrounds.mjs','voices.mjs']
 const code=f=>read(f).split('\n').filter(l=>!/^\s*\/\//.test(l)).join('\n')
 const literals=text=>[...text.matchAll(/(\bt\()?'([^'\n]*)'/g)].filter(m=>cyrillic.test(m[2]))
@@ -23,7 +23,7 @@ test('усі тексти редактора проходять через пе�
     assert.ok(wrapped||stored.includes(text)||kindNames.includes(text),f+': без t() — '+text)
     if(wrapped)used.add(text)
   }
-  const html=read('index.html').replace(/<style>[\s\S]*?<\/style>/,'').replace(/<select id="language"[\s\S]*?<\/select>/,s=>s.split('>')[0]+'>')
+  const html=(read('index.html')+read('bones.html')).replace(/<style>[\s\S]*?<\/style>/g,'').replace(/<select id="language"[\s\S]*?<\/select>/,s=>s.split('>')[0]+'>')
   for(const [,text] of html.matchAll(/>([^<]+)</g))if(cyrillic.test(text))used.add(text.trim())
   for(const [,text] of html.matchAll(/(?:title|aria-label|placeholder|alt)="([^"]+)"/g))if(cyrillic.test(text))used.add(text)
   for(const f of server)for(const [,,text] of literals(code(f)))if(!text.endsWith(' ')||!used.has(text+'{id}')&&!used.has(text+'{name}'))used.add(text)

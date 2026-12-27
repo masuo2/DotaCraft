@@ -4,6 +4,7 @@ import {execFile} from 'node:child_process'
 import {randomBytes} from 'node:crypto'
 import {promisify} from 'node:util'
 import {pack,unpack} from './vpk.mjs'
+import {creature} from './creatures.mjs'
 
 const run=promisify(execFile)
 const flags=['-d','--gltf_export_format','glb','--gltf_export_materials','--gltf_textures_adapt','--gltf_export_animations']
@@ -84,7 +85,7 @@ export function modelLibrary({game,pak,cache,vrf,heroes}){
   async function prepare(key){
     const out=path.join(folder,key),ready=path.join(out,'ready.json')
     if(fs.existsSync(ready))return JSON.parse(fs.readFileSync(ready))
-    const files=await parts(key),temp=fs.mkdtempSync(path.join(cache,'model-'))
+    const one=creature(key),files=one?[one.file]:await parts(key),temp=fs.mkdtempSync(path.join(cache,'model-'))
     try{
       await run(vrf,['-i',pak,'-f',files.join(','),'-o',temp,...flags],{...options,cwd:temp})
       // Один збіг Source2Viewer пише просто в папку, а кілька зі шляхами.
@@ -102,13 +103,13 @@ export function modelLibrary({game,pak,cache,vrf,heroes}){
     // Замінювати дозволено лише стандартні речі героїв.
     async replaceable(){return new Set(Object.values(await load()).flat().map(i=>i.model.toLowerCase()+'_c').filter(modelPath))},
     hero(key){
-      if(!heroes.some(h=>h.key===key))throw Error('Невідомий герой')
+      if(!creature(key)&&!heroes.some(h=>h.key===key))throw Error('Невідомий герой')
       if(!jobs.has(key))jobs.set(key,prepare(key).finally(()=>jobs.delete(key)))
       return jobs.get(key)
     },
     part(key,i){
       const file=path.join(folder,key,i+'.glb')
-      return heroes.some(h=>h.key===key)&&/^\d{1,2}$/.test(i)&&fs.existsSync(file)?fs.readFileSync(file):null
+      return (creature(key)||heroes.some(h=>h.key===key))&&/^\d{1,2}$/.test(i)&&fs.existsSync(file)?fs.readFileSync(file):null
     },
     // Текстури, яких немає в моді, шукаються в грі, тому VPK тимчасово лежить поруч із нею.
     async fromMod(data,file){

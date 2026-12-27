@@ -138,7 +138,7 @@ const rest=await storage('rest')
 let parts3d=await storage('models')||{}
 // Коли замінено цілого героя, зміни його окремих речей у мод не йдуть.
 const activeParts=()=>{
-  const whole=new Set(Object.values(parts3d).filter(p=>p.build.names).map(p=>p.hero))
+  const whole=new Set(Object.values(parts3d).filter(p=>p.build.names&&!p.build.creature).map(p=>p.hero))
   return Object.values(parts3d).filter(p=>p.build.names||!whole.has(p.hero))
 }
 const partCount=()=>activeParts().length
@@ -788,7 +788,7 @@ function editorKey(){
 }
 async function characterTab(tab){
   // Після перегляду чужої моделі вкладка повертає самого героя.
-  const lost=tab==='tabModel'&&shownModel!=='hero:'+selectedHero.key
+  const lost=tab==='tabModel'&&shownModel.split('/')[0]!=='hero:'+selectedHero.key
   if(tab===view&&!lost||!exitTab())return
   const h=selectedHero
   view=tab
@@ -897,14 +897,24 @@ async function show3d(id,open){
 }
 async function openHeroModel(h){
   $('modelModBox').hidden=true
-  if(!await openStudio()||shownModel==='hero:'+h.key)return
+  // Герой і його істоти: у кожного своя модель, тож міняти їх можна окремо.
+  const list=layout.creatures?.[h.key]||[],who=$('modelWho')
+  if(!await openStudio())return
+  $('modelWhoBox').hidden=!list.length
+  if(shownModel.split('/')[0]==='hero:'+h.key)return
+  who.replaceChildren(new Option(h.name,''),...list.map(c=>new Option(c.names[lang],c.id)))
+  who.onchange=async()=>{
+    const c=list.find(c=>c.id===who.value)
+    await show3d('hero:'+h.key+(c?'/'+c.id:''),()=>viewer.hero(h.key,c?h.name+' · '+c.names[lang]:h.name,c?.id))
+    who.value=shownModel.split('/')[1]||''
+  }
   // Якщо людина не схотіла кидати незбережене в іншого героя, повертаємося до іконок.
   if(await show3d('hero:'+h.key,()=>viewer.hero(h.key,h.name))===false&&selectedHero===h)characterTab('tabIcons')
 }
 $('openModModels').hidden=!modModels.length||!rest||!layout.models
 $('openModModels').textContent=t('Моделі мода')+' · '+modModels.length
 $('openModModels').onclick=async()=>{
-  $('modelModBox').hidden=false
+  $('modelModBox').hidden=false;$('modelWhoBox').hidden=true
   $('back').title=t('Назад до головного меню')
   if(await openStudio()&&!shownModel.startsWith('mod:'))$('modelMod').value=''
 }

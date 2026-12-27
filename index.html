@@ -42,6 +42,7 @@ header{flex-wrap:wrap;gap:8px}header .tools{margin:0}
 dialog{color:inherit;width:min(960px,95vw);padding:24px;border-radius:16px;border:1px solid #3d4c60;background:#101820;max-height:94vh}
 #language{font:inherit;font-size:14px;color:inherit;background:#191f29;border:1px solid var(--line);border-radius:9px;padding:8px 10px}#language:hover{border-color:var(--mint)}header .tools #build{padding:10px 15px;font-size:15px}
 #projects{max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#bonesDialog{width:100vw;height:100vh;max-width:none;max-height:none;padding:0;border:0;border-radius:0;overflow:hidden}#bonesDialog iframe{display:block;width:100%;height:100%;border:0}
 #projectsDialog{width:min(720px,95vw)}#projectsDialog.working{cursor:progress}#projectsDialog.working button{pointer-events:none;opacity:.6}
 .project{border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:10px 0}.project.active{border-color:var(--mint);color:inherit}
 .project>input{width:100%;font-weight:600;font-size:17px;padding:6px 8px;margin-left:-8px;background:none;border-color:transparent}.project>input:hover,.project>input:focus{border-color:var(--line);background:#191f29}
@@ -221,7 +222,8 @@ select{background:#1c2734;color:inherit;padding:7px;border-radius:6px;max-width:
 <div id="modelSide">
 <div class="card"><small>3D-МАЙСТЕРНЯ</small><h2 id="modelName">3D-моделі</h2>
 <div id="modelModBox" hidden><label for="modelMod">Модель з імпортованого мода</label><select id="modelMod"></select></div>
-<p id="modelStatus" role="status">Вибери модель або відкрий свою.</p></div>
+<div id="modelWhoBox" hidden><label for="modelWho">Кого змінюємо</label><select id="modelWho"></select></div>
+<p id="modelStatus" role="status">Вибери модель або відкрий свою.</p><button id="openBones">Кістки й форма</button></div>
 <div class="card" id="workPanel" hidden>
 <div id="workMode"><button id="modeHero">Замінити героя</button><button id="modeItem">Змінити річ</button></div>
 <div id="heroBox"><small>Твоя модель стане замість усього героя. Постав її так, щоб вона збіглася з напівпрозорим героєм. Аніме-модель .vrm або модель Mixamo стане на його кістки сама.</small><button id="addHero" class="primary">＋ Додати свою модель</button><button id="addAnime" hidden>✦ Готовий аніме-скін</button>
@@ -246,6 +248,7 @@ select{background:#1c2734;color:inherit;padding:7px;border-radius:6px;max-width:
 </details>
 </div>
 </section>
+<dialog id="bonesDialog" aria-label="Кістки й форма"></dialog>
 <section id="announcerBar" hidden>
 <h2 id="packTitle"></h2><small id="packHelp"></small>
 <label for="packList">Набір у Dota 2</label><select id="packList"></select>

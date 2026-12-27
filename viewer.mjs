@@ -22,6 +22,8 @@ export function createViewer({loadMod,saved,store}){
   const sun=new THREE.DirectionalLight('#fff',2)
   sun.position.set(3,5,4);scene.add(sun)
   const timer=new THREE.Timer()
+  // Джерело для редактора кісток: те, що на полотні, та остання власна модель цього героя.
+  let shown=null,mine=null
   let model=null,mixer=null,action=null,clips=[],grid=null,bones=null,ticket=0,title='',front=1
   const status=text=>$('modelStatus').textContent=text
 
@@ -29,11 +31,11 @@ export function createViewer({loadMod,saved,store}){
   // Нове тіло героя ставлять у початковій позі, а перевіряють у русі.
   const still=()=>{if($('modelClip').value!==''){$('modelClip').value='';play()}}
   const move=()=>{
-    const find=name=>clips.findIndex(c=>name.test(c.name)),i=[/^run$/i,/^run/i,/^idle$/i].map(find).find(i=>i>=0)??0
+    const find=name=>clips.findIndex(c=>name.test(c.name)),i=[/^run$/i,/^run/i,/run/i,/^idle$/i].map(find).find(i=>i>=0)??0
     if(clips.length){$('modelClip').value=i;play()}
   }
   const work=createWorkshop({scene,camera,canvas,controls,pause,still,move,status,saved,store,load:async files=>{
-    const {main,near}=choose(files)
+    const {main,near}=choose(files);mine={hero:title,name:main.name,parts:[{data:main}],files:[...files].filter(f=>f!==main)}
     try{
       const part=await parse(await main.arrayBuffer(),near)
       return {root:part.scene,name:main.name,human:await human(part),done:()=>dispose(part.scene)}
@@ -182,19 +184,19 @@ export function createViewer({loadMod,saved,store}){
   }
   // Новий вибір скасовує показ попереднього, якщо той ще завантажується.
   async function open(name,read,side=1,then){
-    const mine=++ticket
+    const turn=++ticket
     if(work.dirty()&&!confirm(t('У майстерні є незбережені зміни. Відкрити іншу модель?')))return false
     status(t('Завантажую модель…'));stage.classList.add('loading')
     try{
-      const {buffers,near}=await read()
+      const {buffers,near,source={name:name+'.glb',parts:buffers.map(data=>({data})),files:[]}}=await read()
       const parts=[]
       for(const buffer of buffers)parts.push(await parse(buffer,near))
-      if(mine!==ticket){parts.forEach(p=>dispose(p.scene));return}
-      front=side
+      if(turn!==ticket){parts.forEach(p=>dispose(p.scene));return}
+      front=side;shown=source
       show(name,parts,parts.some(p=>p.missing))
       await then?.(parts)
-    }catch(e){if(mine===ticket)status(e.message)}
-    finally{if(mine===ticket)stage.classList.remove('loading')}
+    }catch(e){if(turn===ticket)status(e.message)}
+    finally{if(turn===ticket)stage.classList.remove('loading')}
     return true
   }
   const get=async(url,init)=>{
@@ -203,10 +205,12 @@ export function createViewer({loadMod,saved,store}){
     return response
   }
   let list=[],weapons=[]
-  const hero=(key,name)=>open(name,async()=>{
-    ;({files:list,weapons}=await(await get('/model/'+key)).json())
-    return {buffers:await Promise.all(list.map(async(_,i)=>(await get('/model/'+key+'/'+i)).arrayBuffer()))}
-  },-2,parts=>work.open({key,name},list[0],parts[0].scene,parts.slice(1).map((p,i)=>({file:list[i+1],root:p.scene})),weapons))
+  const hero=(key,name,creature)=>open(name,async()=>{
+    const id=creature||key
+    ;({files:list,weapons}=await(await get('/model/'+id)).json())
+    const buffers=await Promise.all(list.map(async(_,i)=>(await get('/model/'+id+'/'+i)).arrayBuffer()))
+    return {buffers,source:{name:name+'.glb',parts:buffers.map((data,i)=>({data,weapon:weapons.includes(list[i])})),files:[]}}
+  },-2,parts=>work.open({key,name,creature:!!creature},list[0],parts[0].scene,parts.slice(1).map((p,i)=>({file:list[i+1],root:p.scene})),weapons))
   const fromMod=file=>open(file.split('/').pop().replace('.vmdl_c',''),async()=>({
     buffers:[await(await get('/mod-model',{method:'POST',headers:{'X-Model':file},body:await loadMod()})).arrayBuffer()]
   }),-2)
@@ -221,10 +225,30 @@ export function createViewer({loadMod,saved,store}){
     let found
     try{found=choose(files)}catch(e){status(e.message);return false}
     const {main,near}=found
-    const opened=await open(main.name,async()=>({buffers:[await main.arrayBuffer()],near}))
+    const opened=await open(main.name,async()=>({buffers:[await main.arrayBuffer()],near,source:{name:main.name,parts:[{data:main}],files:[...files].filter(f=>f!==main)}}))
     for(const url of near.values())URL.revokeObjectURL(url)
     return opened
   }
+  // Редактор кісток працює в окремому кадрі, тому не заважає майстерні.
+  const box=$('bonesDialog'),shut=()=>{box.close();box.replaceChildren();renderer.setAnimationLoop(frame)}
+  $('openBones').onclick=()=>{
+    const page=document.createElement('iframe');page.src='/bones.html';page.title=t('Кістки й форма')
+    pause();renderer.setAnimationLoop(null);box.replaceChildren(page);box.showModal()
+  }
+  box.oncancel=e=>e.preventDefault()
+  addEventListener('message',async e=>{
+    const page=box.firstChild
+    if(!page||e.source!==page.contentWindow||e.origin!==location.origin)return
+    if(e.data.type==='bones-close')shut()
+    else if(e.data.type==='bones-ready'){
+      const from=work.active()&&mine?.hero===title?mine:shown
+      if(from)page.contentWindow.postMessage({type:'bones-open',view:!work.active(),...from},location.origin)
+    }else if(e.data.type==='bones-done'){
+      shut()
+      const files=[new File([e.data.buffer],e.data.name+'.glb')]
+      if(work.active())await work.replace(files);else await own(files)
+    }
+  })
   $('modelClip').onchange=play
   $('modelPlay').onclick=()=>{if(action){action.paused=!action.paused;pauseLabel()}}
   $('modelFit').onclick=fit

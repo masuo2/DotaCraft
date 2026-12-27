@@ -244,3 +244,33 @@ export function heroSource({names,meshes},[body,...items],tools){
     {_class:'MaterialGroupList',children:[{_class:'DefaultMaterialGroup',name:'default',remaps:[]}]},node('Skeleton')]}}))
   return {sources:[path.join(src,carrier),...parts.map(p=>p.vmdl),...[...hidden].map(f=>path.join(src,f))],files:items,folders:[folder,...parts.map(p=>p.folder)],hidden:[...hidden]}
 }
+// Для деяких моделей Source2Viewer зберігає рухи, але забуває вписати їх у .vmdl. Перелік беремо з блока ASEQ.
+function sequences(file,{src,pak,vrf}){
+  const text=execFileSync(vrf,['-i',pak,'-f',file,'-b','ASEQ'],{cwd:src,windowsHide:true,timeout:120000,maxBuffer:64000000,encoding:'utf8'}),at=text.indexOf('<!-- kv3')
+  if(at<0)throw Error('Не вдалося прочитати модель.')
+  const list=parseKv(text.slice(at)).m_localS1SeqDescArray.map(s=>{
+    const source=file.replace(/\.vmdl_c$/,'_'+s.m_sName+'.dmx'),act=s.m_activityArray[0]
+    return fs.existsSync(path.join(src,source))&&{_class:'AnimFile',name:s.m_sName,source_filename:source,fade_in_time:s.m_transition.m_flFadeInTime,fade_out_time:s.m_transition.m_flFadeOutTime,looping:s.m_flags.m_bLooping,delta:false,worldSpace:false,hidden:s.m_flags.m_bHidden,
+      ...act&&{activity_name:act.m_name,activity_weight:act.m_nWeight},...s.m_footMotion.length||/run|walk/i.test(s.m_sName)?{children:[{_class:'ExtractMotion',extract_tx:true,extract_ty:false,extract_tz:false,extract_rz:false,linear:false,quadratic:false,motion_type:'uniform'}]}:{}}
+  }).filter(Boolean)
+  if(!list.length)throw Error('Не вдалося прочитати модель.')
+  return list
+}
+// Істота не має окремих речей, тому сітку міняємо в самій її моделі. Кістки, рухи, звуки й точки ефектів лишаються.
+export function creatureSource({file,names,meshes},{src,pak,vrf}){
+  const list=meshes.map(m=>readMesh(m,names.length))
+  if(!list.length)throw Error('У деталі немає змін.')
+  if(list.reduce((n,m)=>n+m.index.length/3,0)>100000)throw Error('Завелика 3D-модель: понад 100 000 трикутників.')
+  decompile([file],{src,pak,vrf})
+  const source=file.replace(/_c$/,''),vmdl=path.join(src,source),root=parseKv(fs.readFileSync(vmdl,'utf8')),nodes=root.rootNode.children
+  const bones=nodes.find(n=>n._class==='Skeleton')?.children.filter(b=>b._class==='Bone')
+  const moves=nodes.find(n=>n._class==='AnimationList'),any=n=>n._class==='AnimFile'||n.children?.some(any)
+  if(!bones?.length||!moves)throw Error('Не вдалося прочитати модель.')
+  if(!any(moves))moves.children=sequences(file,{src,pak,vrf})
+  const folder='materials/dotacraft/'+source.replace(/\.vmdl$/,'').replace(/^models\//,'').replaceAll('/','_'),mesh=source.replace(/\.vmdl$/,'_dotacraft.dmx')
+  fs.writeFileSync(path.join(src,mesh),meshDmx({bones,names,meshes:list,materials:writeMaterials(list,src,folder)}))
+  root.rootNode.children=[...nodes.filter(n=>!['RenderMeshList','LODGroupList','MaterialGroupList'].includes(n._class)),
+    {_class:'RenderMeshList',children:[{_class:'RenderMeshFile',name:'dotacraft',filename:mesh}]},{_class:'MaterialGroupList',children:[{_class:'DefaultMaterialGroup',name:'default',remaps:[]}]}]
+  fs.writeFileSync(vmdl,writeKv(root))
+  return {vmdl,folder}
+}

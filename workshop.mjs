@@ -285,14 +285,15 @@ export function createWorkshop({scene,camera,canvas,controls,pause,still,move,lo
     preview();panel()
   }
   const suits=item=>!!rig.whole&&fits(item.names,item.data,rig.names)
-  async function add(item,fit){
+  async function add(item,fit,at){
     if(!rig)return
     const matched=!!item.names&&suits(item)
     if(!matched&&item.names)item={...item,names:undefined,data:item.data.map(({joints,weights,...m})=>m)}
     const r=rig,size=r.box.getSize(new THREE.Vector3()),middle=r.box.getCenter(new THREE.Vector3()),max=Math.max(size.x,size.y,size.z)||1
     const o=await make({color:'#ffffff',shine:.3,glow:0,matrix:new THREE.Matrix4().toArray(),...item})
     if(r!==rig){drop(o);return}
-    if(matched){
+    if(at)at.decompose(o.position,o.quaternion,o.scale)
+    else if(matched){
       // Модель уже зроблено під скелет цього героя, тому вона стоїть на своєму місці.
       r.bend=r.keep=true
     }else if(fit&&r.whole){
@@ -305,7 +306,9 @@ export function createWorkshop({scene,camera,canvas,controls,pause,still,move,lo
     }else{o.position.copy(middle);o.scale.setScalar(max*.25)}
     r.anchor.add(o);pause();choose(o);remember()
   }
-  const own=async files=>{
+  // Після редактора кісток модель стає на місце своєї попередньої версії.
+  const replace=async files=>{if(rig&&!rig.whole)pick([...rigs.values()].find(r=>r.whole).file);await own(files,true)}
+  const own=async(files,swap)=>{
     if(!rig)return
     status(t('Завантажую модель…'))
     try{
@@ -316,7 +319,10 @@ export function createWorkshop({scene,camera,canvas,controls,pause,still,move,lo
         ;({data,names}=flatten(root,pose,r.names))
       }finally{done()}
       if(r!==rig)return
-      await add({type:'model',name:name.replace(/\.\w+$/,'').slice(0,60),data,...names.length&&{names}},true)
+      const short=name.replace(/\.\w+$/,'').slice(0,60),item={type:'model',name:short,data,...names.length&&{names}}
+      const old=swap?r.anchor.children.filter(o=>o.userData.item.type==='model'&&o.userData.item.name===short):[]
+      if(old.length){choose(null);old.forEach(drop)}
+      await add(item,true,old.length&&!pose&&!suits(item)?old[0].matrix.clone():null)
       status(pose||suits({names,data})?t('Модель сама стала на кістки героя. Натисни «Перевірити в русі», а потім «Додати до мода».'):r.whole&&human?t('Модель додано, але підігнати її під цього героя не вдалося: він не схожий на людину. Постав її вручну.'):t('Модель додано. Постав її на місце й натисни «Додати до мода».'))
     }catch(e){status(e.message)}
   }
@@ -410,7 +416,7 @@ export function createWorkshop({scene,camera,canvas,controls,pause,still,move,lo
       }
       meshes.push(o)
     })
-    if(!meshes.length||!items.length)return
+    if(!meshes.length||!items.length&&!hero.creature)return
     for(const m of meshes){
       const place=m.skeleton.bones.map((b,i)=>{
         const name=b.userData.name||b.name
@@ -481,9 +487,9 @@ export function createWorkshop({scene,camera,canvas,controls,pause,still,move,lo
       const s=state(r)
       if(r.whole&&!s.objects.length)throw Error(t('Спершу додай свою модель або фігуру.'))
       if(!s.hide&&!s.objects.length)throw Error(t('Додай фігуру чи модель або сховай оригінал.'))
-      await store({...saved(),[r.file]:{hero:hero.key,name:hero.name,...s,build:r.whole?{file:r.file,hero:hero.key,names:r.names,...r.keep&&{keep:true},meshes:bake(r)}:{file:r.file,bone:r.bone,hide:s.hide,meshes:bake(r)}}})
+      await store({...saved(),[r.file]:{hero:hero.key,name:hero.name,...s,build:r.whole?{file:r.file,hero:hero.key,names:r.names,...hero.creature&&{creature:true},...r.keep&&{keep:true},meshes:bake(r)}:{file:r.file,bone:r.bone,hide:s.hide,meshes:bake(r)}}})
       r.dirty=false;mark(r)
-      status(r.whole?t('Героя замінено. Натисни «Зібрати VPK», щоб отримати файл.'):t('Деталь додано до мода. Натисни «Зібрати VPK», щоб отримати файл.'))
+      status(hero.creature?t('Істоту замінено. Натисни «Зібрати VPK», щоб отримати файл.'):r.whole?t('Героя замінено. Натисни «Зібрати VPK», щоб отримати файл.'):t('Деталь додано до мода. Натисни «Зібрати VPK», щоб отримати файл.'))
     }catch(e){status(e.name==='QuotaExceededError'?t('Не вистачає місця у браузері.'):e.message)}
     finally{busy=false;panel()}
   }
@@ -515,6 +521,7 @@ export function createWorkshop({scene,camera,canvas,controls,pause,still,move,lo
     $('workTools').hidden=$('workPanel').hidden=!rig
     if(!rig)return
     const whole=!!rig.whole,playing=whole&&moving
+    $('workMode').hidden=!!hero?.creature
     $('modeHero').disabled=![...rigs.values()].some(r=>r.whole);$('modeItem').disabled=!firstItem()
     $('modeHero').classList.toggle('active',whole);$('modeItem').classList.toggle('active',!whole)
     $('itemBox').hidden=whole;$('heroBox').hidden=!whole
@@ -606,7 +613,7 @@ export function createWorkshop({scene,camera,canvas,controls,pause,still,move,lo
       }
   })
   return {
-    open,close,own,motion,
+    open,close,own,replace,motion,
     active:()=>!!rig,
     dirty:()=>[...rigs.values()].some(r=>r.dirty),
     frame(){if(chosen)outline.setFromObject(chosen)},
