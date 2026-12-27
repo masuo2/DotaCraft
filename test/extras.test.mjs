@@ -14,9 +14,8 @@ import {buildings,kindOf,spot} from '../map.mjs'
 import {skinLibrary,skins,unzipModel} from '../library.mjs'
 import {gameLanguage,installer} from '../install.mjs'
 import {latest,newer} from '../update.mjs'
-import {addSway,clothChain,orderMoves,readSway,writeKv} from '../forge.mjs'
+import {orderMoves,readSway} from '../forge.mjs'
 import {straighten} from '../fit.mjs'
-import {findChains} from '../sway.mjs'
 import {creatures} from '../creatures.mjs'
 import {pack} from '../vpk.mjs'
 import {human} from './helpers.mjs'
@@ -159,20 +158,11 @@ test('спина випрямляється, а ноги й кисті лиша�
   for(const n of ['knee_L','ankle_R','wrist_L'])at(n).forEach((v,i)=>assert.ok(Math.abs(v-positions[names.indexOf(n)][i])<1e-6,n))
 })
 
-test('ланцюжки гойдання: лише волосся й одяг, а компілятор отримує дроби',()=>{
-  const bone=(name,parent)=>{const b={name,isBone:true,parent,children:[],userData:{},traverse(f){f(this);this.children.forEach(c=>c.traverse(f))}};parent?.children.push(b);return b}
-  const head=bone('head'),hair=bone('hair_1',head),hair2=bone('hair_2',hair),bust=bone('bust_1',head),bust2=bone('bust_2',bust),list=[head,hair,hair2,bust,bust2]
-  const attribute=(data)=>({count:list.length,getComponent:(i,k)=>data(i,k)})
-  const skins=[{skeleton:{bones:list},geometry:{attributes:{skinIndex:attribute((i,k)=>k?0:i),skinWeight:attribute((i,k)=>k?0:1)}}}]
-  const found=findChains({skins,people:new Set([head]),springs:null,room:20})
-  assert.deepEqual(found.chains.map(c=>c.points.map(b=>b.name)),[['hair_1','hair_2']]);assert.ok(!found.swing.has(bust))
-  const chains=readSway([{bone:'head',points:[[0,1.7,0],[0,1.5,-.1],[0,1.3,-.1]]}],['head']),roots=[{_class:'Bone',name:'head',origin:[0,0,60],angles:[0,0,0],children:[]}]
-  addSway(roots,chains)
-  assert.equal(roots[0].children[0].name,'dc_0_0');assert.equal(roots[0].children[0].children[0].children[0].name,'dc_0_2')
-  const kv=writeKv(clothChain(chains[0]));assert.match(kv,/stretch_spring = 1\.000000/);assert.match(kv,/goal_strength = 1\.000000/);assert.match(kv,/simulate = false/)
-  // Кожен рухомий суглоб має межу, інакше волосся розтягується на бігу.
-  assert.equal(kv.match(/stray_radius = /g).length,2)
-  for(const bad of [[{bone:'x',points:[[0,0,0],[0,0,0]]}],[{bone:'head',points:[[0,0,0]]}],[{bone:'head',points:[[0,0,NaN],[0,0,0]]}],{}])assert.throws(()=>readSway(bad,['head']),/модель/)
+test('волосся зі старих моделей іде за кісткою героя',()=>{
+  const points=[[0,1.7,0],[0,1.5,-.1]]
+  assert.deepEqual(readSway(undefined,['root']),[])
+  assert.deepEqual(readSway([{bone:'head',points},{bone:'root',points:[...points,points[0]]}],['root','head']),[1,1,0,0,0])
+  for(const bad of [[{bone:'x',points}],[{bone:'head',points:[[0,0,0]]}],{}])assert.throws(()=>readSway(bad,['head']),/модель/)
 })
 
 test('анімації істоти стоять у тому порядку, що й у грі',()=>{

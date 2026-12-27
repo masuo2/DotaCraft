@@ -217,63 +217,20 @@ const invisible=`"Layer0"
 	"TextureFresnelWarpRim"	"materials/default/default_fresnelwarprim.tga"
 }
 `
-// Ланцюжки, які гойдаються: волосся, спідниця, плащ. Дані з браузера, тож усе перевіряється.
+// Моделі з версії 0.4 мали для волосся власні кістки з фізикою. На бігу Дота розтягувала їх у смуги,
+// тому такі вершини віддаємо кістці героя, від якої росло волосся.
 export function readSway(sway,names){
   if(sway===undefined)return []
-  if(!Array.isArray(sway)||sway.length>64||sway.some(c=>!names.includes(c?.bone)||!Array.isArray(c.points)||c.points.length<2||c.points.length>6||
-    c.points.some(p=>!Array.isArray(p)||p.length!==3||p.some(v=>typeof v!=='number'||!(Math.abs(v)<1000)))))throw Error('Невірна 3D-модель.')
-  return sway.map(({bone,points},i)=>({bone,names:points.map((_,k)=>'dc_'+i+'_'+k),points:points.map(([x,y,z])=>[z/.0254,x/.0254,y/.0254])}))
-}
-// Матриця повороту Source з кутів: нахил, поворот, крен. І назад.
-const spin=([pitch,yaw,roll])=>{
-  const [p,y,r]=[pitch,yaw,roll].map(a=>a*Math.PI/180),[sp,cp,sy,cy,sr,cr]=[p,y,r].flatMap(a=>[Math.sin(a),Math.cos(a)])
-  return [cp*cy,sr*sp*cy-cr*sy,cr*sp*cy+sr*sy,cp*sy,sr*sp*sy+cr*cy,cr*sp*sy-sr*cy,-sp,sr*cp,cr*cp]
-}
-const anglesOf=m=>[Math.asin(Math.max(-1,Math.min(1,-m[6]))),Math.atan2(m[3],m[0]),Math.atan2(m[7],m[8])].map(a=>a*180/Math.PI)
-const turned=(m,v)=>[0,3,6].map(i=>m[i]*v[0]+m[i+1]*v[1]+m[i+2]*v[2]),product=(a,b)=>[0,3,6].flatMap(i=>[0,1,2].map(k=>a[i]*b[k]+a[i+1]*b[k+3]+a[i+2]*b[k+6]))
-const back=m=>[m[0],m[3],m[6],m[1],m[4],m[7],m[2],m[5],m[8]],long=v=>Math.hypot(...v)||1
-// Нові кістки ростуть від кісток героя. Вісь X кожної дивиться на наступний суглоб.
-export function addSway(roots,chains){
-  const world=new Map()
-  const walk=(b,m,at)=>{
-    const here=m?at.map((v,i)=>v+turned(m,b.origin)[i]):b.origin,own=m?product(m,spin(b.angles)):spin(b.angles)
-    world.set(b.name,{b,m:own,at:here})
-    for(const c of b.children||[])if(c._class==='Bone')walk(c,own,here)
-  }
-  for(const b of roots)if(b._class==='Bone')walk(b)
-  for(const {bone,names,points} of chains){
-    let up=world.get(bone)
-    if(!up)throw Error('У деталі немає потрібної кістки.')
-    points.forEach((p,k)=>{
-      const next=k<points.length-1?points[k+1].map((v,i)=>v-p[i]):null
-      let m=up.m
-      if(next){
-        const x=next.map(v=>v/long(next)),side=Math.abs(x[2])<.9?[0,0,1]:[1,0,0]
-        let y=[side[1]*x[2]-side[2]*x[1],side[2]*x[0]-side[0]*x[2],side[0]*x[1]-side[1]*x[0]];y=y.map(v=>v/long(y))
-        const z=[x[1]*y[2]-x[2]*y[1],x[2]*y[0]-x[0]*y[2],x[0]*y[1]-x[1]*y[0]]
-        m=[x[0],y[0],z[0],x[1],y[1],z[1],x[2],y[2],z[2]]
-      }
-      const b={_class:'Bone',name:names[k],origin:turned(back(up.m),p.map((v,i)=>v-up.at[i])),angles:anglesOf(product(back(up.m),m)),do_not_discard:true,children:[]}
-      ;(up.b.children??=[]).push(b);up={b,m,at:p}
-    })
-  }
-}
-// Перший суглоб тримає герой, далі що ближче до кінця, то вільніше.
-// Компілятор приймає пружність тільки дробом: на «1» замість «1.0» він зупиняється.
-const float=n=>({$typed:n.toFixed(6)})
-// stray_radius не дає суглобу відлетіти від анімації далі, ніж на третину відстані до початку ланцюжка.
-// Без цієї межі на різкому русі волосся розтягувалося смугами через пів екрана.
-export const clothChain=({names,points})=>{
-  const far=points.map((p,k)=>k?long(p.map((v,i)=>v-points[k-1][i])):0).map((_,k,all)=>all.slice(0,k+1).reduce((a,b)=>a+b,0))
-  return {_class:'ClothChain',root_bone:names[0],chain:{joints:names.map((name,k)=>({joint_name:name,...k?{joint_parent:names[k-1],stray_radius:float(Math.max(.5,far[k]/3)),stray_radius_stretchiness:float(0)}:{simulate:false},
-    stretch_spring:float(1),bend_spring:float(.3),goal_strength:float(k?Math.max(.35,.7-.1*k):1),goal_damping:float(.2)}))}}
+  if(!Array.isArray(sway)||sway.length>64||sway.some(c=>!names.includes(c?.bone)||!Array.isArray(c.points)||c.points.length<2||c.points.length>6))throw Error('Невірна 3D-модель.')
+  return sway.flatMap(c=>c.points.map(()=>names.indexOf(c.bone)))
 }
 // Замінює цілого героя. Модель тіла лишається Valve, бо в ній анімації: невидимим стає лише її матеріал.
 // Нову сітку з усім скелетом героя несе перша стандартна річ, решта речей порожні.
-export function heroSource({names:own0,meshes,sway},[body,...items],tools){
+export function heroSource({names,meshes,sway},[body,...items],tools){
   const {src}=tools,own=path.basename(body,'.vmdl_c')
   if(!items.length)throw Error('У цього героя немає стандартних речей, тож повністю його не заміниш.')
-  const chains=readSway(sway,own0),names=[...own0,...chains.flatMap(c=>c.names)],list=meshes.map(m=>readMesh(m,names.length))
+  const loose=readSway(sway,names),list=meshes.map(m=>readMesh(m,names.length+loose.length))
+  for(const m of list)m.joints=m.joints.map(j=>j<names.length?j:loose[j-names.length])
   if(!list.length)throw Error('У деталі немає змін.')
   if(list.reduce((n,m)=>n+m.index.length/3,0)>100000)throw Error('Завелика 3D-модель: понад 100 000 трикутників.')
   decompile([body,...items],tools)
@@ -285,7 +242,6 @@ export function heroSource({names:own0,meshes,sway},[body,...items],tools){
     fs.mkdirSync(path.join(src,path.dirname(f)),{recursive:true})
     fs.writeFileSync(path.join(src,f),invisible)
   }
-  addSway(node('Skeleton').children,chains)
   const parts=items.slice(1).map(file=>{
     const bone=open(file).find(n=>n._class==='Skeleton')?.children.find(b=>b._class==='Bone')?.name
     return modelSource({file,bone,hide:true,meshes:[]},tools)
@@ -294,7 +250,7 @@ export function heroSource({names:own0,meshes,sway},[body,...items],tools){
   fs.writeFileSync(path.join(src,mesh),meshDmx({bones:node('Skeleton').children.filter(b=>b._class==='Bone'),names,meshes:list,materials:writeMaterials(list,src,folder)}))
   fs.writeFileSync(path.join(src,carrier),writeKv({rootNode:{_class:'RootNode',children:[
     ...nodes.filter(n=>n._class==='BoneMarkupList'),{_class:'RenderMeshList',children:[{_class:'RenderMeshFile',name:'dotacraft',filename:mesh}]},
-    {_class:'MaterialGroupList',children:[{_class:'DefaultMaterialGroup',name:'default',remaps:[]}]},node('Skeleton'),...chains.map(clothChain)]}}))
+    {_class:'MaterialGroupList',children:[{_class:'DefaultMaterialGroup',name:'default',remaps:[]}]},node('Skeleton')]}}))
   return {sources:[path.join(src,carrier),...parts.map(p=>p.vmdl),...[...hidden].map(f=>path.join(src,f))],files:items,folders:[folder,...parts.map(p=>p.folder)],hidden:[...hidden]}
 }
 // Для деяких моделей Source2Viewer зберігає рухи, але забуває вписати їх у .vmdl. Перелік беремо з блока ASEQ.

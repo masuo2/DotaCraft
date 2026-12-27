@@ -143,7 +143,7 @@ export async function decodeProject(file){
     need(isObject(data.models)&&Object.keys(data.models).length<=500)
     const mesh=m=>{need(isObject(m));return {position:base64(m.position,5000000),normal:base64(m.normal,5000000),uv:base64(m.uv,3300000),index:base64(m.index,5000000),image:base64(m.image,8000000,pngStart),...m.two&&{two:true}}}
     const skin=m=>({joints:base64(m.joints,4000000),weights:base64(m.weights,8000000)})
-    // Ланцюжки кісток, які гойдаються: від якої кістки героя ростуть і де їхні суглоби.
+    // Старі моделі мають власні кістки волосся: від якої кістки героя ростуть і де їхні суглоби.
     const chains=v=>{need(Array.isArray(v)&&v.length<=64);return v.map(c=>{need(isObject(c)&&typeof c.bone==='string'&&c.bone.length<=200&&Array.isArray(c.points)&&c.points.length>1&&c.points.length<=6);return {bone:c.bone,points:c.points.map(p=>{need(Array.isArray(p)&&p.length===3);return p.map(n=>number(n,-1000,1000))})}})}
     const meshes=v=>{need(Array.isArray(v)&&v.length<=200);return v}
     models=Object.fromEntries(Object.entries(data.models).map(([file,p])=>{
@@ -151,7 +151,7 @@ export async function decodeProject(file){
       const names=p.build.names,bone=v=>typeof v==='string'&&v.length<=200
       need(names?Array.isArray(names)&&names.length>0&&names.length<=1000&&names.every(bone):bone(p.build.bone))
       return [file,{
-        hero:p.hero,name:String(p.name).slice(0,80),hide:!!p.hide,...names&&{bend:p.bend!==false,...p.keep&&{keep:true},...p.up&&{up:number(p.up,0,40)},...p.sway===false&&{sway:false}},
+        hero:p.hero,name:String(p.name).slice(0,80),hide:!!p.hide,...names&&{bend:p.bend!==false,...p.keep&&{keep:true},...p.up&&{up:number(p.up,0,40)}},
         objects:meshes(p.objects).map(o=>{
           need(isObject(o)&&['box','sphere','cylinder','cone','torus','model'].includes(o.type)&&Array.isArray(o.matrix)&&o.matrix.length===16)
           const item={type:o.type,color:color(o.color),shine:number(o.shine,0,1),glow:number(o.glow,0,1),matrix:o.matrix.map(v=>number(v,-100000,100000))}

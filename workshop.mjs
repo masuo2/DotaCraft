@@ -3,7 +3,6 @@ import * as THREE from 'three'
 import {TransformControls} from './vendor/three/controls/TransformControls.js'
 import {limbs,transfer} from './skin.mjs'
 import {fitHuman,isHuman,heroBones,moveVertex,straighten} from './fit.mjs'
-import {findChains} from './sway.mjs'
 import {t,fromServer} from './i18n.mjs'
 
 const $=id=>document.getElementById(id)
@@ -65,7 +64,7 @@ function split(image,color){
   return {...result,mask:png(c)}
 }
 // Модель людини стає в позу героя: руки, ноги й голова сходяться з його кістками.
-function poseFor(root,human,hero,springs){
+function poseFor(root,human,hero){
   root.updateMatrixWorld(true)
   const world=o=>o.getWorldPosition(new THREE.Vector3()),raw=Object.fromEntries(Object.entries(human).map(([k,o])=>[k,world(o)]))
   if(!isHuman(raw))return null
@@ -77,28 +76,16 @@ function poseFor(root,human,hero,springs){
   if(!fit)return null
   const names=new Map(Object.entries(human).filter(([k])=>fit.place[k]).map(([k,o])=>[o,k]))
   const owner=o=>{for(let p=o;p;p=p.parent)if(names.has(p))return names.get(p);return 'hips'}
-  // Волосся, спідниця й плащ мають власні кістки. У грі вони гойдатимуться.
-  const skins=[]
-  root.traverse(o=>{if(o.isSkinnedMesh&&o.geometry.attributes.skinIndex)skins.push(o)})
-  const {chains,swing}=findChains({skins,people:new Set(names.keys()),springs,room:230-hero.names.length})
-  const start=[]
-  let total=hero.names.length
-  const sway=chains.map(({root:first,points})=>{
-    start.push(total);total+=points.length
-    const role=owner(first),put=b=>moveVertex(fit,world(b).applyMatrix4(spin).toArray(),[0,1,0],[[role,1]])
-    return {bone:hero.names[put(first).bones[0][0]],points:points.map(b=>put(b).at)}
-  })
-  const place=b=>{const s=swing.get(b);return s?start[s[0]]+s[1]:-1}
   const pose=(o,flat,normal,count)=>{
     const joints=new Uint16Array(count*4),weights=new Float32Array(count*4),p=new THREE.Vector3(),q=new THREE.Vector3(),m=new THREE.Matrix4(),n3=new THREE.Matrix3()
-    const {skinIndex:j,skinWeight:w}=o.geometry.attributes,skinned=o.isSkinnedMesh&&j&&w,near=skinned?o.skeleton.bones.map(owner):[owner(o)],loose=skinned?o.skeleton.bones.map(place):[-1]
+    const {skinIndex:j,skinWeight:w}=o.geometry.attributes,skinned=o.isSkinnedMesh&&j&&w,near=skinned?o.skeleton.bones.map(owner):[owner(o)]
     const rest=skinned&&o.skeleton.bones.map((b,i)=>new THREE.Matrix4().multiplyMatrices(b.matrixWorld,o.skeleton.boneInverses[i]).elements)
     const source=o.geometry.attributes.normal
     for(let i=0;i<count;i++){
-      const list=[],sum=new Array(16).fill(0),hang=new Map(),rest4=[]
+      const list=[],sum=new Array(16).fill(0)
       if(skinned)for(let k=0;k<4;k++){
         const v=w.getComponent(i,k),b=j.getComponent(i,k)
-        if(v>0&&near[b]){list.push([near[b],v]);if(loose[b]<0)rest4.push([near[b],v]);else hang.set(loose[b],(hang.get(loose[b])||0)+v);for(let e=0;e<16;e++)sum[e]+=v*rest[b][e]}
+        if(v>0&&near[b]){list.push([near[b],v]);for(let e=0;e<16;e++)sum[e]+=v*rest[b][e]}
       }
       const all=list.reduce((s,x)=>s+x[1],0)
       if(!all){list.length=0;list.push([skinned?'hips':near[0],1])}
@@ -110,23 +97,16 @@ function poseFor(root,human,hero,springs){
       }else q.set(0,1,0)
       const made=moveVertex(fit,p.toArray(),q.toArray(),list)
       flat.set(made.at,i*3);normal.set(made.normal,i*3)
-      let bones=made.bones
-      if(hang.size){
-        const free=rest4.reduce((s,x)=>s+x[1],0)
-        bones=[...[...hang].map(([b,v])=>[b,v/all]),...free?moveVertex(fit,p.toArray(),q.toArray(),rest4.map(([n,v])=>[n,v/free])).bones.map(([b,v])=>[b,v*free/all]):[]].sort((a,b)=>b[1]-a[1]).slice(0,4)
-        const sum4=bones.reduce((s,x)=>s+x[1],0)
-        bones=bones.map(([b,v])=>[b,v/sum4])
-      }
-      bones.forEach(([b,v],k)=>{joints[i*4+k]=b;weights[i*4+k]=v})
+      made.bones.forEach(([b,v],k)=>{joints[i*4+k]=b;weights[i*4+k]=v})
     }
     return {joints,weights}
   }
-  return Object.assign(pose,{sway,names:sway.flatMap((c,i)=>c.points.map((_,k)=>'dc_'+i+'_'+k))})
+  return pose
 }
 // Нерухома копія чужої моделі: поза й розміри вже враховані у вершинах.
 function flatten(root,pose,heroNames){
   root.updateMatrixWorld(true)
-  const out=[],p=new THREE.Vector3(),names=pose?[...heroNames,...pose.names]:[]
+  const out=[],p=new THREE.Vector3(),names=pose?[...heroNames]:[]
   root.traverse(o=>{
     if(!o.isMesh||!o.geometry.attributes.position)return
     let g=o.geometry.clone()
@@ -168,7 +148,7 @@ function flatten(root,pose,heroNames){
     g.dispose()
   })
   if(!out.length)throw Error(t('У файлі немає 3D-моделі.'))
-  return {data:out,names,...pose?.sway.length&&{sway:pose.sway}}
+  return {data:out,names}
 }
 // Чи всі кістки, які справді ведуть модель, є в цього героя.
 function fits(names,data,hero){
@@ -225,12 +205,12 @@ export function createWorkshop({scene,camera,canvas,controls,pause,still,move,lo
   }
   function drop(o){o.removeFromParent();o.traverse(m=>m.material?.dispose())}
   // Стан деталі: простий список, який однаково підходить для скасування, збереження й експорту.
-  const state=r=>({hide:r.hide,...r.whole&&{bend:r.bend,keep:r.keep,up:r.up,sway:r.sway},objects:r.anchor.children.map(o=>{o.updateMatrix();return {...o.userData.item,matrix:o.matrix.toArray()}})})
+  const state=r=>({hide:r.hide,...r.whole&&{bend:r.bend,keep:r.keep,up:r.up},objects:r.anchor.children.map(o=>{o.updateMatrix();return {...o.userData.item,matrix:o.matrix.toArray()}})})
   async function restore(r,s){
     const made=await Promise.all(s.objects.map(make))
     ;[...r.anchor.children].forEach(drop)
     if(made.length)r.anchor.add(...made)
-    r.hide=s.hide;if(r.whole){r.bend=s.bend!==false;r.keep=!!s.keep;r.up=s.up||0;r.sway=s.sway!==false}
+    r.hide=s.hide;if(r.whole){r.bend=s.bend!==false;r.keep=!!s.keep;r.up=s.up||0}
     if(r===rig)preview()
   }
   function remember(){
@@ -333,14 +313,14 @@ export function createWorkshop({scene,camera,canvas,controls,pause,still,move,lo
     if(!rig)return
     status(t('Завантажую модель…'))
     try{
-      const {root,name,human,springs,done}=await load(files),r=rig
-      let data,names,sway,pose
+      const {root,name,human,done}=await load(files),r=rig
+      let data,names,pose
       try{
-        if(r.whole&&human)pose=poseFor(root,human,{names:r.names,parents:r.parents,positions:r.positions,floor:0},springs)
-        ;({data,names,sway}=flatten(root,pose,r.names))
+        if(r.whole&&human)pose=poseFor(root,human,{names:r.names,parents:r.parents,positions:r.positions,floor:0})
+        ;({data,names}=flatten(root,pose,r.names))
       }finally{done()}
       if(r!==rig)return
-      const short=name.replace(/\.\w+$/,'').slice(0,60),item={type:'model',name:short,data,...names.length&&{names},...sway&&{sway}}
+      const short=name.replace(/\.\w+$/,'').slice(0,60),item={type:'model',name:short,data,...names.length&&{names}}
       const old=swap?r.anchor.children.filter(o=>o.userData.item.type==='model'&&o.userData.item.name===short):[]
       if(old.length){choose(null);old.forEach(drop)}
       // Горбатий герой згорбив би й нову модель, тому спину одразу вирівняно.
@@ -388,25 +368,14 @@ export function createWorkshop({scene,camera,canvas,controls,pause,still,move,lo
       }
     }
     if(triangles>100000)throw Error(t('Завелика 3D-модель: понад 100 000 трикутників.'))
-    // Ланцюжки гойдання всіх фігур ідуть одним списком після кісток героя.
-    const hang=r.whole&&r.sway&&r.bend&&!hero.creature?{start:new Map(),chains:[]}:null
-    if(hang){
-      let total=0
-      for(const o of r.anchor.children)if(o.userData.item.sway){
-        const own=o.userData.item.sway
-        if(r.names.length+total+own.reduce((n,c)=>n+c.points.length,0)>240)continue
-        hang.start.set(o,r.names.length+total)
-        for(const c of own){total+=c.points.length;hang.chains.push({bone:c.bone,points:c.points.map(p=>new THREE.Vector3(...p).applyMatrix4(o.matrix).toArray())})}
-      }
-    }
-    if(r.whole)follow(r,[...groups.values()].flatMap(g=>g.parts),hang)
+    if(r.whole)follow(r,[...groups.values()].flatMap(g=>g.parts))
     const join=(Type,parts,name)=>{
       const all=new Type(parts.reduce((n,p)=>n+p[name].length,0))
       let at=0
       for(const p of parts){all.set(p[name],at);at+=p[name].length}
       return encode(all)
     }
-    return {...hang?.chains.length&&{sway:hang.chains},meshes:[...groups.values()].map(({parts,...style})=>{
+    return {meshes:[...groups.values()].map(({parts,...style})=>{
       let start=0
       for(const p of parts){for(let i=0;i<p.index.length;i++)p.index[i]+=start;start+=p.position.length/3}
       const mesh={...style,position:join(Float32Array,parts,'position'),normal:join(Float32Array,parts,'normal'),uv:join(Float32Array,parts,'uv'),index:join(Uint32Array,parts,'index')}
@@ -415,28 +384,22 @@ export function createWorkshop({scene,camera,canvas,controls,pause,still,move,lo
     })}
   }
   // Кістки для нового тіла. Усі сітки рахуються разом: рука може складатися з кількох матеріалів.
-  function follow(r,all,hang){
+  function follow(r,all){
     for(const p of all)if(r.bend&&p.own){
-      const chains=p.from.userData.item.sway?.flatMap(c=>c.points.map(()=>r.names.indexOf(c.bone)))||[],start=hang?.start.get(p.from)
+      // У старих моделях волосся має власні кістки dc_: воно йде за кісткою героя, від якої росте.
+      const loose=p.from.userData.item.sway?.flatMap(c=>c.points.map(()=>r.names.indexOf(c.bone)))||[]
       let k=0
-      const place=p.own.names.map(n=>{
-        const i=r.names.indexOf(n)
-        if(i>=0||!n.startsWith('dc_'))return Math.max(0,i)
-        const own=k++
-        return start===undefined?Math.max(0,chains[own]):start+own
-      })
+      const place=p.own.names.map(n=>Math.max(0,r.names.includes(n)||!n.startsWith('dc_')?r.names.indexOf(n):loose[k++]??0))
       p.joints=p.own.joints.map(j=>place[j]);p.weights=p.own.weights
     }
     const parts=all.filter(p=>!r.bend||!p.own)
     if(parts.length)attach(r,parts)
     const fix=r.bend&&r.up?straighten(r,r.up):null
     if(!fix)return
-    const base=hang?hang.chains.flatMap(c=>c.points.map(()=>Math.max(0,r.names.indexOf(c.bone)))):[],real=j=>j<r.names.length?j:base[j-r.names.length]
     for(const p of all)for(let i=0;i<p.position.length/3;i++){
-      const cut=a=>[...a.subarray(i*3,i*3+3)],made=fix(cut(p.position),cut(p.normal),[0,1,2,3].map(k=>real(p.joints[i*4+k])),p.weights.subarray(i*4,i*4+4))
+      const cut=a=>[...a.subarray(i*3,i*3+3)],made=fix(cut(p.position),cut(p.normal),[0,1,2,3].map(k=>p.joints[i*4+k]),p.weights.subarray(i*4,i*4+4))
       p.position.set(made.at,i*3);p.normal.set(made.normal,i*3)
     }
-    for(const c of hang?.chains||[])c.points=c.points.map(q=>fix(q,[0,1,0],[Math.max(0,r.names.indexOf(c.bone))],[1]).at)
   }
   function attach(r,parts){
     const size=parts.reduce((n,p)=>n+p.position.length,0),position=new Float32Array(size),index=[]
@@ -490,7 +453,7 @@ export function createWorkshop({scene,camera,canvas,controls,pause,still,move,lo
       lean=Math.max(0,Math.min(40,Math.round(THREE.MathUtils.radToDeg(Math.atan2(d.z,d.y)))-5))
     }
     const parents=bones.map(b=>{let p=b.parent;while(p&&!bones.includes(p))p=p.parent;return bones.indexOf(p)})
-    rigs.set(file,{file,whole:true,bend:true,keep:false,up:0,sway:true,lean,human:!!human,armed,names,parents,positions:inverses.map(m=>new THREE.Vector3().setFromMatrixPosition(m.clone().invert()).toArray()),limb:limbs(names,parents),root:Math.max(0,bones.findIndex(b=>!bones.includes(b.parent))),skeleton:new THREE.Skeleton(bones,inverses),cloud,anchor,body,meshes:all,box,hide:false,past:[],future:[],now:{hide:false,bend:true,keep:false,up:0,sway:true,objects:[]},dirty:false})
+    rigs.set(file,{file,whole:true,bend:true,keep:false,up:0,lean,human:!!human,armed,names,parents,positions:inverses.map(m=>new THREE.Vector3().setFromMatrixPosition(m.clone().invert()).toArray()),limb:limbs(names,parents),root:Math.max(0,bones.findIndex(b=>!bones.includes(b.parent))),skeleton:new THREE.Skeleton(bones,inverses),cloud,anchor,body,meshes:all,box,hide:false,past:[],future:[],now:{hide:false,bend:true,keep:false,up:0,sway:true,objects:[]},dirty:false})
   }
   // У русі показується нова сітка на кістках героя, а під час правки — самі фігури.
   let shown=null,moving=false
@@ -584,8 +547,6 @@ export function createWorkshop({scene,camera,canvas,controls,pause,still,move,lo
     $('itemBox').hidden=whole;$('heroBox').hidden=!whole
     $('hideText').textContent=whole&&!hero.creature?t('Сховати справжнього героя'):t('Сховати оригінальну модель')
     $('modelBend').checked=!!rig.bend;$('modelKeep').checked=!!rig.keep;$('modelKeep').disabled=whole&&!rig.armed.length
-    const loose=whole&&!hero.creature&&rig.anchor.children.some(o=>o.userData.item.sway)
-    $('swayBox').hidden=!loose;$('modelSway').checked=!!rig.sway;$('modelSway').disabled=!rig.bend
     $('modelUp').value=rig.up||0;$('upText').textContent=(rig.up||0)+'°';$('upBox').hidden=!whole||!rig.human;$('modelUp').disabled=!rig.bend
     $('openLibrary').hidden=!!hero?.creature||!rig.human;$('heroHelp').hidden=$('keepBox').hidden=$('bendBox').hidden=hero?.key==='world'
     $('addAnime').hidden=!['huskar','invoker'].includes(hero?.key)
@@ -650,7 +611,6 @@ export function createWorkshop({scene,camera,canvas,controls,pause,still,move,lo
   $('modeItem').onclick=()=>{if(rig.whole)pick(firstItem())}
   $('modelBend').onchange=e=>{rig.bend=e.target.checked;remember()}
   $('modelKeep').onchange=e=>{rig.keep=e.target.checked;remember()}
-  $('modelSway').onchange=e=>{rig.sway=e.target.checked;remember()}
   $('modelUp').oninput=e=>{$('upText').textContent=e.target.value+'°'}
   $('modelUp').onchange=e=>{rig.up=Number(e.target.value);remember()}
   // Готові скіни: спочатку список, а сам файл качається після натискання.

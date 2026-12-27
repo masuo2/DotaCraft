@@ -288,7 +288,7 @@ const server=createServer(async(req,res)=>{
     if(req.url.startsWith('/listen/')&&voice)return voice.preview(req.url.slice(8),res)
     if(req.url.startsWith('/base-voice/')&&voice)return voice.preview(req.url.slice(12),res,true)
     if(req.url==='/recording.mjs')return res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'no-store'}).end(fs.readFileSync('recording.mjs'))
-    if(['/projects.mjs','/effects.mjs','/map.mjs','/i18n.mjs','/viewer.mjs','/workshop.mjs','/skin.mjs','/fit.mjs','/sway.mjs','/bones.mjs'].includes(req.url))return res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'no-store'}).end(fs.readFileSync(req.url.slice(1)))
+    if(['/projects.mjs','/effects.mjs','/map.mjs','/i18n.mjs','/viewer.mjs','/workshop.mjs','/skin.mjs','/fit.mjs','/bones.mjs'].includes(req.url))return res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'no-store'}).end(fs.readFileSync(req.url.slice(1)))
     if(req.url==='/update')return res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'}).end(JSON.stringify(await fresh))
     if(effects&&req.url.startsWith('/effects/')){
       const key=req.url.slice(9)

@@ -38,7 +38,7 @@ export function createViewer({loadMod,saved,store}){
     const {main,near}=choose(files);mine={hero:title,name:main.name,parts:[{data:main}],files:[...files].filter(f=>f!==main)}
     try{
       const part=await parse(await main.arrayBuffer(),near)
-      return {root:part.scene,name:main.name,human:await human(part),springs:await springs(part),done:()=>dispose(part.scene)}
+      return {root:part.scene,name:main.name,human:await human(part),done:()=>dispose(part.scene)}
     }finally{for(const url of near.values())URL.revokeObjectURL(url)}
   }})
 
@@ -51,15 +51,6 @@ export function createViewer({loadMod,saved,store}){
     for(const [name,node] of list)if(typeof name==='string'&&Number.isInteger(node)&&parser.json.nodes[node])found[name.replace(/Thumb(Metacarpal|Proximal)$/,s=>thumb[s]||s)]=await parser.getDependency('node',node)
     if(!list.length)scene.traverse(o=>{const name=humanName(o.userData.name||o.name);if(name)found[name]??=o})
     return isHuman(found)?found:null
-  }
-
-  // Кістки, які VRM сам позначає рухомими: волосся, спідниця, стрічки.
-  async function springs({parser}){
-    const {VRM,VRMC_springBone:one}=parser.json.extensions||{}
-    if(!VRM&&!one)return null
-    const nodes=[...(VRM?.secondaryAnimation?.boneGroups||[]).flatMap(g=>g.bones||[]),...(one?.springs||[]).flatMap(s=>(s.joints||[]).map(j=>j.node))],found=new Set()
-    for(const n of new Set(nodes))if(Number.isInteger(n)&&parser.json.nodes[n])(await parser.getDependency('node',n)).traverse(o=>found.add(o))
-    return found
   }
 
   function resize(){
