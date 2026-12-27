@@ -38,7 +38,7 @@ export function createViewer({loadMod,saved,store}){
     const {main,near}=choose(files);mine={hero:title,name:main.name,parts:[{data:main}],files:[...files].filter(f=>f!==main)}
     try{
       const part=await parse(await main.arrayBuffer(),near)
-      return {root:part.scene,name:main.name,human:await human(part),done:()=>dispose(part.scene)}
+      return {root:part.scene,name:main.name,human:await human(part),springs:await springs(part),done:()=>dispose(part.scene)}
     }finally{for(const url of near.values())URL.revokeObjectURL(url)}
   }})
 
@@ -51,6 +51,15 @@ export function createViewer({loadMod,saved,store}){
     for(const [name,node] of list)if(typeof name==='string'&&Number.isInteger(node)&&parser.json.nodes[node])found[name.replace(/Thumb(Metacarpal|Proximal)$/,s=>thumb[s]||s)]=await parser.getDependency('node',node)
     if(!list.length)scene.traverse(o=>{const name=humanName(o.userData.name||o.name);if(name)found[name]??=o})
     return isHuman(found)?found:null
+  }
+
+  // Кістки, які VRM сам позначає рухомими: волосся, спідниця, стрічки.
+  async function springs({parser}){
+    const {VRM,VRMC_springBone:one}=parser.json.extensions||{}
+    if(!VRM&&!one)return null
+    const nodes=[...(VRM?.secondaryAnimation?.boneGroups||[]).flatMap(g=>g.bones||[]),...(one?.springs||[]).flatMap(s=>(s.joints||[]).map(j=>j.node))],found=new Set()
+    for(const n of new Set(nodes))if(Number.isInteger(n)&&parser.json.nodes[n])(await parser.getDependency('node',n)).traverse(o=>found.add(o))
+    return found
   }
 
   function resize(){
@@ -94,7 +103,13 @@ export function createViewer({loadMod,saved,store}){
       missing++
       return 'data:,'
     })
-    try{return {...await new GLTFLoader(manager).parseAsync(buffer,''),missing}}
+    try{
+      const made=await new GLTFLoader(manager).parseAsync(buffer,'')
+      // У VRM колір вершин не малюється, а в деяких файлах він порожній і ховає тіло.
+      const kinds=made.parser.json.extensions||{}
+      if(kinds.VRM||kinds.VRMC_vrm)made.scene.traverse(o=>{if(o.isMesh){o.geometry.deleteAttribute('color');for(const m of [o.material].flat())m.vertexColors=false}})
+      return {...made,missing}
+    }
     catch(e){
       if(/DRACO|meshopt|KTX2/i.test(e.message))throw Error(t('Модель стиснена, такі поки не відкриваються. Збережи її без Draco, Meshopt і KTX2.'))
       if(missing)throw Error(t('Бракує файлів. Вибери .gltf разом із .bin і текстурами або збережи модель як .glb.'))
@@ -131,6 +146,16 @@ export function createViewer({loadMod,saved,store}){
     grid.position.set(center.x,box.min.y,center.z);grid.visible=$('modelGrid').checked
     scene.add(grid)
   }
+  // У грі біг сам зсуває героя вперед, а тут він має лишатися в кадрі.
+  function inPlace(){
+    for(const c of clips)if(/run|walk|chase|haste/i.test(c.name)&&!/start|end|turn/i.test(c.name))for(const k of c.tracks){
+      if(!k.name.endsWith('.position'))continue
+      const o=THREE.PropertyBinding.findNode(model,THREE.PropertyBinding.parseTrackName(k.name).nodeName),n=k.times.length,v=k.values
+      if(!o?.isBone||o.parent?.isBone||n<2||v.length!==n*3)continue
+      const from=k.times[0],long=k.times[n-1]-from,dx=v[n*3-3]-v[0],dz=v[n*3-1]-v[2]
+      if(long>0)for(let i=0;i<n;i++){const part=(k.times[i]-from)/long;v[i*3]-=dx*part;v[i*3+2]-=dz*part}
+    }
+  }
   function play(){
     const chosen=$('modelClip').value,clip=chosen===''?null:clips[Number(chosen)]
     mixer?.stopAllAction();action=null
@@ -155,8 +180,10 @@ export function createViewer({loadMod,saved,store}){
     title=name
     const [body,...items]=parts
     model=body.scene
+    // Моделі VRM першої версії дивляться назад, тож розвертаємо їх обличчям до глядача.
+    if(body.parser?.json.extensions?.VRM)model.rotation.y=Math.PI
     for(const item of items)wear(model,item.scene)
-    clips=body.animations||[]
+    clips=body.animations||[];inPlace()
     let triangles=0,vertices=0,meshes=0
     const materials=new Set(),joints=new Set()
     model.traverse(o=>{
@@ -210,7 +237,10 @@ export function createViewer({loadMod,saved,store}){
     ;({files:list,weapons}=await(await get('/model/'+id)).json())
     const buffers=await Promise.all(list.map(async(_,i)=>(await get('/model/'+id+'/'+i)).arrayBuffer()))
     return {buffers,source:{name:name+'.glb',parts:buffers.map((data,i)=>({data,weapon:weapons.includes(list[i])})),files:[]}}
-  },-2,parts=>work.open({key,name,creature:!!creature},list[0],parts[0].scene,parts.slice(1).map((p,i)=>({file:list[i+1],root:p.scene})),weapons))
+  },-2,parts=>{
+    // У файлі дерева лежать ще пеньок і копія для огляду. Правити треба лише саме дерево.
+    if(key==='world')for(const p of parts){const extra=[];p.scene.traverse(o=>{if(/stump|inspector/i.test(o.name))extra.push(o)});extra.forEach(o=>o.removeFromParent())}
+    return work.open({key,name,creature:!!creature},list[0],parts[0].scene,parts.slice(1).map((p,i)=>({file:list[i+1],root:p.scene})),weapons)})
   const fromMod=file=>open(file.split('/').pop().replace('.vmdl_c',''),async()=>({
     buffers:[await(await get('/mod-model',{method:'POST',headers:{'X-Model':file},body:await loadMod()})).arrayBuffer()]
   }),-2)

@@ -99,3 +99,24 @@ test('істоту героя можна замінити й зібрати в �
   assert.ok(![...files.keys()].some(f=>/broodmother\/broodmother/.test(f)),'сама Бруда має лишитися')
   assert.deepEqual(p.errors,[])
 })
+
+test('світ Доти: пора року, річка, свій кур’єр і дерева йдуть у мод і переживають перезавантаження',{skip:!dota&&'немає Dota 2',timeout:200000},async()=>{
+  const p=await editor.page('world'),pick=(id,v)=>p.run(`(e=>{e.value=${JSON.stringify(v)};e.dispatchEvent(new Event('change'))})(document.querySelector('#${id}'))`)
+  const model=async i=>{
+    await p.run(`document.querySelectorAll('#worldModels button')[${i}].click()`)
+    await p.see("!document.querySelector('#workPanel').hidden&&/Готово/.test(document.querySelector('#modelStatus').textContent)",60000)
+    await p.run("document.querySelector('[data-shape=box]').click()");await p.see("document.querySelectorAll('#workList .layerRow').length===2")
+    await p.click('workSave');await p.see("/Істоту замінено/.test(document.querySelector('#modelStatus').textContent)")
+    await p.click('back');await p.see("!document.querySelector('#worldStudio').hidden")
+  }
+  await p.click('openWorld');await pick('worldGround','winter');await p.see("/Додано/.test(document.querySelector('#worldStatus').textContent)")
+  await pick('worldTrees','winter');await p.run("document.querySelectorAll('#riverPresets button')[2].click()");await p.see("document.querySelector('#riverOn').checked")
+  await model(0);await model(6)
+  await p.reload();await p.click('openWorld')
+  assert.equal(await p.run("[...document.querySelectorAll('#worldGround,#worldTrees,#riverColor')].map(e=>e.value).join()"),'winter,winter,#7a3cff')
+  const files=await p.build(),is=f=>assert.ok(files.has(f),f)
+  for(const f of ['materials/blends/mod_radiant_000.vmat_c','materials/water/water_generic_000.vmat_c','models/props_gameplay/donkey.vmdl_c','models/props_tree/tree_oak_01.vmdl_c'])is(f)
+  // Свої дерева Темряви важливіші за сезонні, і в усіх одна модель.
+  for(const n of ['004','004b','007','008']){is('models/props_tree/dire_tree'+n+'.vmdl_c');assert.ok(files.get('models/props_tree/dire_tree'+n+'.vmdl_c').includes('dotacraft/dire_tree004'),n)}
+  assert.deepEqual(p.errors,[])
+})

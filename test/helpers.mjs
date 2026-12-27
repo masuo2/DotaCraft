@@ -146,7 +146,7 @@ export const missing=!chromeExe?'немає Chrome':!dota?'немає Dota 2':
 export async function startEditor(){
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'dotacraft-test-')),port=await freePort(),origin='http://127.0.0.1:'+port
   let log='',chrome
-  const server=spawn(process.execPath,['server.mjs'],{cwd:root,env:{...process.env,NO_OPEN:'1',DOTACRAFT_PORT:String(port)},windowsHide:true})
+  const server=spawn(process.execPath,['server.mjs'],{cwd:root,env:{...process.env,NO_OPEN:'1',NO_UPDATE_CHECK:'1',DOTACRAFT_PORT:String(port)},windowsHide:true})
   for(const s of [server.stdout,server.stderr])s.on('data',b=>log+=b)
   async function close(){
     await chrome?.close()

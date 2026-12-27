@@ -205,3 +205,41 @@ export function moveVertex({place,bone,twist},p,normal,list){
   const best=[...sum].filter(([,w])=>w>0).sort((x,y)=>y[1]-x[1]).slice(0,4),all=best.reduce((s,[,w])=>s+w,0)||1
   return {at,normal:unit(near.map(r=>dot(r,normal))),bones:best.map(([j,w])=>[j,w/all])}
 }
+// Випрямляє горбату модель. Повертає функцію, що зсуває вершину з вагами героя, або null, якщо герой не схожий на людину.
+// Кисті лишаються на місці, щоб зброя не випала з рук: різницю добирають плече й передпліччя.
+export function straighten({names,parents,positions},back=0,head=0){
+  const f=heroBones({names,parents,positions})
+  if(!f||!back&&!head)return null
+  const H=i=>positions[i],rad=a=>a*Math.PI/180,move=new Map()
+  // Нахил назад навколо поперечної осі. Герой дивиться в бік +Z.
+  const lean=(m,at,angle)=>{
+    const c=Math.cos(rad(angle)),s=Math.sin(rad(angle)),r=[1,0,0,0,c,s,0,-s,c],pivot=add(apply(m.r,at),m.t),r2=product(r,m.r)
+    return {r:r2,t:sub(pivot,apply(r2,at))}
+  }
+  let m={r:same,t:[0,0,0]}
+  for(const i of f.spine){m=lean(m,H(i),back/f.spine.length);move.set(i,m)}
+  const top=m
+  // Голова їде разом із шиєю, але дивиться туди ж, куди й раніше.
+  if(f.neck!==f.head){m=lean(m,H(f.neck),(head-back)/2);move.set(f.neck,m)}
+  move.set(f.head,lean(m,H(f.head),f.neck===f.head?head-back:(head-back)/2))
+  const pull=(from,to,a,b)=>{const d=sub(to,from),long=dot(d,d)||1;return {shift:p=>mix(a,b,Math.max(0,Math.min(1,dot(sub(p,from),d)/long)))}}
+  for(const s of ['l','r']){
+    const [arm,elbow,hand]=['upperArm','lowerArm','hand'].map(k=>f[s+k]),start=sub(add(apply(top.r,H(arm)),top.t),H(arm)),middle=times(start,.45)
+    if(!move.has(f[s+'shoulder']))move.set(f[s+'shoulder'],top)
+    move.set(arm,pull(H(arm),H(elbow),start,middle));move.set(elbow,pull(H(elbow),H(hand),middle,[0,0,0]));move.set(hand,null)
+  }
+  // Плащ чи волосся рухається разом із найближчою кісткою, від якої росте.
+  const owner=names.map((_,i)=>{for(let b=i,n=0;b>=0&&n<=names.length;b=parents[b],n++)if(move.has(b))return move.get(b);return null})
+  return (p,normal,joints,weights)=>{
+    const at=[0,0,0],turned=[0,0,0]
+    let sum=0
+    joints.forEach((j,k)=>{
+      const w=weights[k],b=owner[j]
+      if(!w)return
+      const v=!b?p:b.shift?add(p,b.shift(p)):add(apply(b.r,p),b.t),n=b?.r?apply(b.r,normal):normal
+      for(let e=0;e<3;e++){at[e]+=w*v[e];turned[e]+=w*n[e]}
+      sum+=w
+    })
+    return sum?{at:times(at,1/sum),normal:unit(turned)}:{at:p,normal}
+  }
+}

@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>DotaCraft: редактор модов и скинов Dota 2 для Windows</title>
-<meta name="description" content="Бесплатный редактор модов Dota 2 для Windows. Поставь свою 3D-модель вместо героя, измени иконки, портреты, озвучку и звуки и собери готовый VPK.">
+<title>DotaCraft (Дота Крафт): редактор модов и скинов Dota 2</title>
+<meta name="description" content="Дота Крафт — бесплатный редактор модов Dota 2 для Windows. Поставь свою 3D-модель вместо героя, измени иконки, портреты, озвучку и звуки и собери готовый VPK.">
 <link rel="canonical" href="https://masuo2.github.io/DotaCraft/ru/">
 <link rel="alternate" hreflang="uk" href="https://masuo2.github.io/DotaCraft/">
 <link rel="alternate" hreflang="en" href="https://masuo2.github.io/DotaCraft/en/">
@@ -12,8 +12,8 @@
 <link rel="alternate" hreflang="x-default" href="https://masuo2.github.io/DotaCraft/en/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="DotaCraft">
-<meta property="og:title" content="DotaCraft: редактор модов и скинов Dota 2 для Windows">
-<meta property="og:description" content="Бесплатный редактор модов Dota 2 для Windows. Поставь свою 3D-модель вместо героя, измени иконки, портреты, озвучку и звуки и собери готовый VPK.">
+<meta property="og:title" content="DotaCraft (Дота Крафт): редактор модов и скинов Dota 2">
+<meta property="og:description" content="Дота Крафт — бесплатный редактор модов Dota 2 для Windows. Поставь свою 3D-модель вместо героя, измени иконки, портреты, озвучку и звуки и собери готовый VPK.">
 <meta property="og:url" content="https://masuo2.github.io/DotaCraft/ru/">
 <meta property="og:image" content="https://masuo2.github.io/DotaCraft/social.png">
 <meta name="twitter:card" content="summary_large_image">
@@ -23,7 +23,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;600&family=Unbounded:wght@500;700&display=swap">
 <link rel="stylesheet" href="../site.css">
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"DotaCraft","description":"Бесплатный редактор модов Dota 2 для Windows. Поставь свою 3D-модель вместо героя, измени иконки, портреты, озвучку и звуки и собери готовый VPK.","url":"https://masuo2.github.io/DotaCraft/ru/","image":"https://masuo2.github.io/DotaCraft/social.png","operatingSystem":"Windows 10, Windows 11","applicationCategory":"DesignApplication","inLanguage":"ru","downloadUrl":"https://github.com/masuo2/DotaCraft/releases/latest","license":"https://github.com/masuo2/DotaCraft/blob/main/LICENSE","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"DotaCraft","alternateName":["Dota Craft","Дота Крафт","ДотаКрафт","Дотакрафт","Крафт Дота","Craft Dota","Dota 2 Craft"],"description":"Дота Крафт — бесплатный редактор модов Dota 2 для Windows. Поставь свою 3D-модель вместо героя, измени иконки, портреты, озвучку и звуки и собери готовый VPK.","url":"https://masuo2.github.io/DotaCraft/ru/","image":"https://masuo2.github.io/DotaCraft/social.png","operatingSystem":"Windows 10, Windows 11","applicationCategory":"DesignApplication","inLanguage":"ru","downloadUrl":"https://github.com/masuo2/DotaCraft/releases/latest","license":"https://github.com/masuo2/DotaCraft/blob/main/LICENSE","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
 </head>
 <body>
 <div class="field">
@@ -39,9 +39,10 @@
       <p class="unpack">Не забудь распаковать архив: прямо из ZIP не запустится.</p>
     </div>
     <figure class="actor">
-      <picture><source media="(prefers-reduced-motion:reduce)" srcset="../img/run-still.webp"><img id="actor" src="../img/run.webp" width="1000" height="686" alt="Аниме-персонаж с копьём Хускара двигается как герой Dota 2" fetchpriority="high"></picture>
+      <div class="stage"><video id="actor" class="on" poster="../img/girls/maiden.webp" width="960" height="680" muted loop playsinline aria-label="Аниме-девушка двигается как герой Dota 2"></video><video id="next" width="960" height="680" muted loop playsinline preload="auto" aria-hidden="true"></video></div>
+      <div class="cast" role="group" aria-label="Персонаж"><button type="button" data-girl="maiden" aria-pressed="true" title="Armoured Maiden"><img src="../img/girls/maiden-face.webp" width="56" height="56" alt="Armoured Maiden"></button><button type="button" data-girl="darkness" aria-pressed="false" title="Darkness"><img src="../img/girls/darkness-face.webp" width="56" height="56" alt="Darkness"></button><button type="button" data-girl="mint" aria-pressed="false" title="AvatarSample E"><img src="../img/girls/mint-face.webp" width="56" height="56" alt="AvatarSample E"></button><button type="button" data-girl="azure" aria-pressed="false" title="AvatarSample F"><img src="../img/girls/azure-face.webp" width="56" height="56" alt="AvatarSample F"></button><button type="button" data-girl="rose" aria-pressed="false" title="AvatarSample G"><img src="../img/girls/rose-face.webp" width="56" height="56" alt="AvatarSample G"></button></div>
       <div class="clips" role="group" aria-label="Движение героя"><button type="button" data-clip="idle" aria-pressed="false">Стоит</button><button type="button" data-clip="run" aria-pressed="true">Бежит</button><button type="button" data-clip="attack" aria-pressed="false">Атакует</button></div>
-      <figcaption>Этот скин для Хускара уже есть в редакторе.</figcaption>
+      <figcaption>Эти скины уже есть в DotaCraft: герой → «3D-модель» → «Библиотека скинов».</figcaption>
     </figure>
   </main>
 </div>
@@ -61,27 +62,48 @@
 </section>
 <section class="wrap more">
   <h2>А ещё</h2>
-  <dl><div><dt>Портреты героев</dt><dd>Все три, которые есть в игре.</dd></div><div><dt>Главное меню</dt><dd>На фон можно поставить фото, гифку или видео.</dd></div><div><dt>Готовые моды</dt><dd>Открой чужой VPK, глянь, что внутри, и измени под себя.</dd></div><div><dt>Существа героев</dt><dd>Паучки Бруды, форджи Инвокера, медведь Друида.</dd></div><div><dt>Курсоры</dt><dd>Нарисуй свой, сохранится отдельным архивом.</dd></div><div><dt>Проекты</dt><dd>Делай несколько модов сразу и сохраняй их в файл.</dd></div><div><dt>Язык</dt><dd>Русский, украинский и английский.</dd></div></dl>
+  <dl><div><dt>Портреты героев</dt><dd>Все три, которые есть в игре.</dd></div><div><dt>Главное меню</dt><dd>На фон можно поставить фото, гифку или видео.</dd></div><div><dt>Готовые моды</dt><dd>Открой чужой VPK, глянь, что внутри, и измени под себя.</dd></div><div><dt>Существа героев</dt><dd>Паучки Бруды, форджи Инвокера, медведь Друида.</dd></div><div><dt>Мир</dt><dd>Свой курьер, варды и деревья, другое время года, цветная река.</dd></div><div><dt>Эффекты</dt><dd>Все заклинания героя в одном цвете.</dd></div><div><dt>Курсоры</dt><dd>Нарисуй свой, сохранится отдельным архивом.</dd></div><div><dt>Проекты</dt><dd>Делай несколько модов сразу и сохраняй их в файл.</dd></div><div><dt>Язык</dt><dd>Русский, украинский и английский.</dd></div></dl>
 </section>
 <section class="start">
   <div class="wrap">
     <h2>Как запустить</h2>
-    <ol><li><h3>Скачай ZIP</h3><p>На странице релиза он внизу, в разделе Assets.</p></li><li><h3>Распакуй весь архив</h3><p>Правая кнопка мыши на ZIP, затем «Извлечь все».</p></li><li><h3>Запусти DotaCraft.cmd</h3><p>Он лежит в распакованной папке. В первый раз докачает, чего не хватает, до 200 МБ.</p></li><li><h3>Собери мод</h3><p>Чтобы собрать VPK, включи в Steam бесплатное Dota 2 Workshop Tools DLC. Готовый файл добавь в Dota 2 Mod Manager.</p></li></ol>
+    <ol><li><h3>Скачай ZIP</h3><p>На странице релиза он внизу, в разделе Assets.</p></li><li><h3>Распакуй весь архив</h3><p>Правая кнопка мыши на ZIP, затем «Извлечь все».</p></li><li><h3>Запусти DotaCraft.cmd</h3><p>Он лежит в распакованной папке. В первый раз докачает, чего не хватает, до 200 МБ.</p></li><li><h3>Собери мод</h3><p>Чтобы собрать VPK, включи в Steam бесплатное Dota 2 Workshop Tools DLC. Потом нажми «Поставить в Доту».</p></li></ol>
     <p class="actions"><a class="get" href="https://github.com/masuo2/DotaCraft/releases/latest">Скачать DotaCraft</a><a href="https://github.com/masuo2/DotaCraft/blob/main/docs/guide.md">Руководство на украинском</a></p>
   </div>
 </section>
 <section class="wrap faq">
   <h2>Вопросы</h2>
-  <div><details><summary>Сколько это стоит?</summary><p>Нисколько. Код тоже открыт, под MIT.</p></details><details><summary>Увидят ли мой скин другие игроки?</summary><p>Нет, его видишь только ты.</p></details><details><summary>Могут ли за это заблокировать?</summary><p>Моды меняют файлы клиента игры, и Valve ничего насчёт них не обещает. Пользуйся на свой риск.</p></details><details><summary>Что нужно для работы?</summary><p>Windows 10 или 11 и Dota 2 в Steam. Редактор открывается в браузере, но твои файлы никуда с компьютера не уходят.</p></details><details><summary>Мод перестал работать после обновления игры. Что делать?</summary><p>Открой проект в DotaCraft и собери VPK ещё раз. Обычно этого хватает.</p></details></div>
+  <div><details><summary>DotaCraft или Дота Крафт?</summary><p>Это одно и то же. Программа называется DotaCraft, а по-русски её пишут как угодно: Дота Крафт, ДотаКрафт, Дотакрафт или Крафт Дота. На английском встречается Dota Craft и Dota 2 Craft. Скачивать её стоит только отсюда или с GitHub.</p></details><details><summary>Сколько это стоит?</summary><p>Нисколько. Код тоже открыт, под MIT.</p></details><details><summary>Увидят ли мой скин другие игроки?</summary><p>Нет, его видишь только ты.</p></details><details><summary>Могут ли за это заблокировать?</summary><p>Моды меняют файлы клиента игры, и Valve ничего насчёт них не обещает. Пользуйся на свой риск.</p></details><details><summary>Что нужно для работы?</summary><p>Windows 10 или 11 и Dota 2 в Steam. Редактор открывается в браузере, но твои файлы никуда с компьютера не уходят.</p></details><details><summary>Мод перестал работать после обновления игры. Что делать?</summary><p>Открой проект в DotaCraft и собери VPK ещё раз. Обычно этого хватает.</p></details></div>
 </section>
-<footer class="wrap"><p>DotaCraft неофициальный и с Valve не связан. Dota 2 является торговой маркой Valve Corporation.</p><p>Аниме-модель: AvatarSample_D, VRoid Project, CC0.</p></footer>
+<footer class="wrap"><p>DotaCraft неофициальный и с Valve не связан. Dota 2 является торговой маркой Valve Corporation.</p><p>Аниме-модели: VRoid Project, CC0. Armoured Maiden: warpstar и 8sianDude, CC BY 4.0.</p></footer>
 <script>
-const actor=document.getElementById('actor'),still=matchMedia('(prefers-reduced-motion:reduce)').matches?'-still':''
-for(const button of document.querySelectorAll('[data-clip]'))button.onclick=()=>{
-  const src='../img/'+button.dataset.clip+still+'.webp'
-  actor.previousElementSibling?.remove();actor.src=src
-  for(const b of document.querySelectorAll('[data-clip]'))b.setAttribute('aria-pressed',b===button)
+// Нове відео вантажиться під старим і змінює його, коли вже готове, тому картинка не завмирає.
+let on=document.getElementById('actor'),off=document.getElementById('next'),girl='maiden',clip='run',turn=0
+// Safari не показує прозорий WebM, для нього є mp4 на кольоровому тлі.
+const type=/^((?!chrome|android|firefox).)*safari/i.test(navigator.userAgent)?'.mp4':'.webm'
+const calm=matchMedia('(prefers-reduced-motion:reduce)').matches,at=(g,c)=>'../img/girls/'+g+'-'+c+type,kept=new Map()
+const keep=url=>{if(!kept.has(url))kept.set(url,fetch(url).then(r=>r.ok?r.blob():Promise.reject()).then(b=>URL.createObjectURL(b)).catch(()=>{kept.delete(url);return url}));return kept.get(url)}
+const ahead=()=>{for(const c of ['run','idle','attack'])keep(at(girl,c))}
+async function show(){
+  const mine=++turn
+  for(const b of document.querySelectorAll('[data-clip]'))b.setAttribute('aria-pressed',b.dataset.clip===clip)
+  for(const b of document.querySelectorAll('[data-girl]'))b.setAttribute('aria-pressed',b.dataset.girl===girl)
+  const src=await keep(at(girl,clip))
+  if(mine!==turn)return
+  off.oncanplay=async()=>{
+    off.oncanplay=null
+    if(mine!==turn)return
+    if(!calm)await off.play().catch(()=>{})
+    if(mine!==turn)return
+    off.classList.add('on');on.classList.remove('on');on.pause();[on,off]=[off,on];ahead()
+  }
+  off.src=src;off.load()
 }
+for(const b of document.querySelectorAll('[data-clip]'))b.onclick=()=>{clip=b.dataset.clip;show()}
+for(const b of document.querySelectorAll('[data-girl]'))b.onclick=()=>{girl=b.dataset.girl;show()}
+// Поза екраном відео не грає й не вантажить комп'ютер.
+if(!calm)new IntersectionObserver(([e])=>{if(!on.src)return;if(e.isIntersecting)on.play().catch(()=>{});else on.pause()}).observe(on.parentElement)
+show()
 </script>
 </body>
 </html>

@@ -50,14 +50,27 @@ async function read(data,near,kind){
     // FBX рахує в сантиметрах, а .glb у метрах.
     root.scale.multiplyScalar((root.userData.unitScaleFactor||1)/100)
     root.traverse(o=>{if(o.isMesh)o.material=Array.isArray(o.material)?o.material.map(standard):standard(o.material)})
+    single(root)
     return {scene:root,animations:root.animations||[]}
   }
-  try{return await new GLTFLoader(manager).parseAsync(buffer,'')}
+  try{
+    const made=await new GLTFLoader(manager).parseAsync(buffer,'')
+    if(made.parser.json.extensions?.VRM||made.parser.json.extensions?.VRMC_vrm)made.scene.traverse(o=>{if(o.isMesh){o.geometry.deleteAttribute('color');for(const m of [o.material].flat())m.vertexColors=false}})
+    return made
+  }
   catch(e){
     if(/DRACO|meshopt|KTX2/i.test(e.message))throw Error(t('Модель стиснена, такі поки не відкриваються. Збережи її без Draco, Meshopt і KTX2.'))
     if(missing)throw Error(t('Бракує файлів. Вибери .gltf разом із .bin і текстурами або збережи модель як .glb.'))
     throw Error(t('Не вдалося прочитати модель.'))
   }
+}
+// Коли у FBX кілька частин, завантажувач робить копію кожної кістки всередині неї самої.
+function single(root){
+  const swap=new Map(),still=b=>b.position.length()<1e-4&&Math.abs(b.quaternion.w)>1-1e-6&&b.scale.distanceTo({x:1,y:1,z:1})<1e-4
+  root.traverse(o=>{if(o.isBone&&o.parent?.isBone&&o.name===o.parent.name&&still(o))swap.set(o,o.parent)})
+  const real=b=>{while(swap.has(b))b=swap.get(b);return b}
+  root.traverse(o=>{if(o.isSkinnedMesh)o.skeleton.bones=o.skeleton.bones.map(real)})
+  for(const b of swap.keys()){for(const c of [...b.children])real(b).add(c);b.removeFromParent()}
 }
 const standard=m=>new THREE.MeshStandardMaterial({name:m.name,color:m.color,map:m.map,normalMap:m.normalMap,emissive:m.emissive,emissiveMap:m.emissiveMap,transparent:m.transparent,opacity:m.opacity,alphaTest:m.alphaTest,side:m.side,roughness:.8})
 // Речі героя мають кістки з тими самими назвами, тому сідають на скелет тіла.

@@ -9,8 +9,8 @@ import {kinds} from '../projects.mjs'
 
 const read=f=>fs.readFileSync(new URL('../'+f,import.meta.url),'utf8')
 const cyrillic=/[а-яіїєґ]/i
-const client=['editor.mjs','recording.mjs','projects.mjs','viewer.mjs','workshop.mjs','skin.mjs','fit.mjs','bones.mjs']
-const server=['server.mjs','catalog.mjs','character.mjs','announcer.mjs','importer.mjs','models.mjs','forge.mjs','vpk.mjs','movie.mjs','menu.mjs','cursors.mjs','backgrounds.mjs','voices.mjs']
+const client=['editor.mjs','recording.mjs','projects.mjs','viewer.mjs','workshop.mjs','skin.mjs','fit.mjs','sway.mjs','effects.mjs','bones.mjs']
+const server=['server.mjs','catalog.mjs','character.mjs','announcer.mjs','importer.mjs','models.mjs','forge.mjs','vpk.mjs','movie.mjs','menu.mjs','cursors.mjs','backgrounds.mjs','voices.mjs','particles.mjs','library.mjs','install.mjs','update.mjs','world.mjs']
 const code=f=>read(f).split('\n').filter(l=>!/^\s*\/\//.test(l)).join('\n')
 const literals=text=>[...text.matchAll(/(\bt\()?'([^'\n]*)'/g)].filter(m=>cyrillic.test(m[2]))
 // Значення, які зберігаються в проєкті українською і перекладаються під час показу.

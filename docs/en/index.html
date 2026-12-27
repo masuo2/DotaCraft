@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>DotaCraft: Dota 2 mod editor and skin maker for Windows</title>
-<meta name="description" content="Free Dota 2 mod editor for Windows. Put your own 3D model in place of a hero, change icons, portraits, voice lines and sounds, and build a ready VPK.">
+<title>DotaCraft (Dota Craft): Dota 2 mod editor and skin maker</title>
+<meta name="description" content="Dota Craft is a free Dota 2 mod editor for Windows. Put your own 3D model in place of a hero, change icons, portraits, voice lines and sounds, and build a ready VPK.">
 <link rel="canonical" href="https://masuo2.github.io/DotaCraft/en/">
 <link rel="alternate" hreflang="uk" href="https://masuo2.github.io/DotaCraft/">
 <link rel="alternate" hreflang="en" href="https://masuo2.github.io/DotaCraft/en/">
@@ -12,8 +12,8 @@
 <link rel="alternate" hreflang="x-default" href="https://masuo2.github.io/DotaCraft/en/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="DotaCraft">
-<meta property="og:title" content="DotaCraft: Dota 2 mod editor and skin maker for Windows">
-<meta property="og:description" content="Free Dota 2 mod editor for Windows. Put your own 3D model in place of a hero, change icons, portraits, voice lines and sounds, and build a ready VPK.">
+<meta property="og:title" content="DotaCraft (Dota Craft): Dota 2 mod editor and skin maker">
+<meta property="og:description" content="Dota Craft is a free Dota 2 mod editor for Windows. Put your own 3D model in place of a hero, change icons, portraits, voice lines and sounds, and build a ready VPK.">
 <meta property="og:url" content="https://masuo2.github.io/DotaCraft/en/">
 <meta property="og:image" content="https://masuo2.github.io/DotaCraft/social.png">
 <meta name="twitter:card" content="summary_large_image">
@@ -23,7 +23,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;600&family=Unbounded:wght@500;700&display=swap">
 <link rel="stylesheet" href="../site.css">
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"DotaCraft","description":"Free Dota 2 mod editor for Windows. Put your own 3D model in place of a hero, change icons, portraits, voice lines and sounds, and build a ready VPK.","url":"https://masuo2.github.io/DotaCraft/en/","image":"https://masuo2.github.io/DotaCraft/social.png","operatingSystem":"Windows 10, Windows 11","applicationCategory":"DesignApplication","inLanguage":"en","downloadUrl":"https://github.com/masuo2/DotaCraft/releases/latest","license":"https://github.com/masuo2/DotaCraft/blob/main/LICENSE","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"DotaCraft","alternateName":["Dota Craft","Дота Крафт","ДотаКрафт","Дотакрафт","Крафт Дота","Craft Dota","Dota 2 Craft"],"description":"Dota Craft is a free Dota 2 mod editor for Windows. Put your own 3D model in place of a hero, change icons, portraits, voice lines and sounds, and build a ready VPK.","url":"https://masuo2.github.io/DotaCraft/en/","image":"https://masuo2.github.io/DotaCraft/social.png","operatingSystem":"Windows 10, Windows 11","applicationCategory":"DesignApplication","inLanguage":"en","downloadUrl":"https://github.com/masuo2/DotaCraft/releases/latest","license":"https://github.com/masuo2/DotaCraft/blob/main/LICENSE","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
 </head>
 <body>
 <div class="field">
@@ -39,9 +39,10 @@
       <p class="unpack">Don't forget to unpack the archive: it won't start from inside the ZIP.</p>
     </div>
     <figure class="actor">
-      <picture><source media="(prefers-reduced-motion:reduce)" srcset="../img/run-still.webp"><img id="actor" src="../img/run.webp" width="1000" height="686" alt="An anime character with Huskar's spear moving like a Dota 2 hero" fetchpriority="high"></picture>
+      <div class="stage"><video id="actor" class="on" poster="../img/girls/maiden.webp" width="960" height="680" muted loop playsinline aria-label="An anime girl moving like a Dota 2 hero"></video><video id="next" width="960" height="680" muted loop playsinline preload="auto" aria-hidden="true"></video></div>
+      <div class="cast" role="group" aria-label="Character"><button type="button" data-girl="maiden" aria-pressed="true" title="Armoured Maiden"><img src="../img/girls/maiden-face.webp" width="56" height="56" alt="Armoured Maiden"></button><button type="button" data-girl="darkness" aria-pressed="false" title="Darkness"><img src="../img/girls/darkness-face.webp" width="56" height="56" alt="Darkness"></button><button type="button" data-girl="mint" aria-pressed="false" title="AvatarSample E"><img src="../img/girls/mint-face.webp" width="56" height="56" alt="AvatarSample E"></button><button type="button" data-girl="azure" aria-pressed="false" title="AvatarSample F"><img src="../img/girls/azure-face.webp" width="56" height="56" alt="AvatarSample F"></button><button type="button" data-girl="rose" aria-pressed="false" title="AvatarSample G"><img src="../img/girls/rose-face.webp" width="56" height="56" alt="AvatarSample G"></button></div>
       <div class="clips" role="group" aria-label="Hero motion"><button type="button" data-clip="idle" aria-pressed="false">Stand</button><button type="button" data-clip="run" aria-pressed="true">Run</button><button type="button" data-clip="attack" aria-pressed="false">Attack</button></div>
-      <figcaption>This Huskar skin comes with the editor.</figcaption>
+      <figcaption>These skins come with DotaCraft: hero → “3D model” → “Skin library”.</figcaption>
     </figure>
   </main>
 </div>
@@ -61,27 +62,48 @@
 </section>
 <section class="wrap more">
   <h2>And also</h2>
-  <dl><div><dt>Hero portraits</dt><dd>All three that the game uses.</dd></div><div><dt>Main menu</dt><dd>Set a photo, GIF or video as the background.</dd></div><div><dt>Finished mods</dt><dd>Open someone's VPK, look inside and change it to your taste.</dd></div><div><dt>Hero creatures</dt><dd>Broodmother's spiders, Invoker's forge spirits, Lone Druid's bear.</dd></div><div><dt>Cursors</dt><dd>Draw your own, saved as a separate archive.</dd></div><div><dt>Projects</dt><dd>Work on several mods and save them to files.</dd></div><div><dt>Language</dt><dd>English, Ukrainian and Russian.</dd></div></dl>
+  <dl><div><dt>Hero portraits</dt><dd>All three that the game uses.</dd></div><div><dt>Main menu</dt><dd>Set a photo, GIF or video as the background.</dd></div><div><dt>Finished mods</dt><dd>Open someone's VPK, look inside and change it to your taste.</dd></div><div><dt>Hero creatures</dt><dd>Broodmother's spiders, Invoker's forge spirits, Lone Druid's bear.</dd></div><div><dt>The world</dt><dd>Your own courier, wards and trees, another season, a coloured river.</dd></div><div><dt>Effects</dt><dd>All of a hero's spells in one colour.</dd></div><div><dt>Cursors</dt><dd>Draw your own, saved as a separate archive.</dd></div><div><dt>Projects</dt><dd>Work on several mods and save them to files.</dd></div><div><dt>Language</dt><dd>English, Ukrainian and Russian.</dd></div></dl>
 </section>
 <section class="start">
   <div class="wrap">
     <h2>How to start</h2>
-    <ol><li><h3>Download the ZIP</h3><p>It is at the bottom of the release page, under Assets.</p></li><li><h3>Unpack the whole archive</h3><p>Right-click the ZIP, then choose “Extract All”.</p></li><li><h3>Run DotaCraft.cmd</h3><p>It is in the unpacked folder. The first time, it downloads whatever is missing, up to 200 MB.</p></li><li><h3>Build the mod</h3><p>To build a VPK, turn on the free Dota 2 Workshop Tools DLC in Steam. Add the finished file with Dota 2 Mod Manager.</p></li></ol>
+    <ol><li><h3>Download the ZIP</h3><p>It is at the bottom of the release page, under Assets.</p></li><li><h3>Unpack the whole archive</h3><p>Right-click the ZIP, then choose “Extract All”.</p></li><li><h3>Run DotaCraft.cmd</h3><p>It is in the unpacked folder. The first time, it downloads whatever is missing, up to 200 MB.</p></li><li><h3>Build the mod</h3><p>To build a VPK, turn on the free Dota 2 Workshop Tools DLC in Steam. Then press “Put into Dota”.</p></li></ol>
     <p class="actions"><a class="get" href="https://github.com/masuo2/DotaCraft/releases/latest">Download DotaCraft</a><a href="https://github.com/masuo2/DotaCraft/blob/main/README.en.md">Instructions</a></p>
   </div>
 </section>
 <section class="wrap faq">
   <h2>Questions</h2>
-  <div><details><summary>How much does it cost?</summary><p>Nothing. The code is open too, under MIT.</p></details><details><summary>Will other players see my skin?</summary><p>No, only you see it.</p></details><details><summary>Can I get banned for this?</summary><p>Mods change game client files, and Valve promises nothing about them. Use them at your own risk.</p></details><details><summary>What do I need?</summary><p>Windows 10 or 11 and Dota 2 on Steam. The editor opens in your browser, but your files never leave your computer.</p></details><details><summary>My mod stopped working after a game update. What now?</summary><p>Open the project in DotaCraft and build the VPK again. That is usually enough.</p></details></div>
+  <div><details><summary>Is it DotaCraft or Dota Craft?</summary><p>Same thing. The program is called DotaCraft, but people also look for it as Dota Craft, Dota 2 Craft, Craft Dota or Дота Крафт. Download it only from here or from GitHub.</p></details><details><summary>How much does it cost?</summary><p>Nothing. The code is open too, under MIT.</p></details><details><summary>Will other players see my skin?</summary><p>No, only you see it.</p></details><details><summary>Can I get banned for this?</summary><p>Mods change game client files, and Valve promises nothing about them. Use them at your own risk.</p></details><details><summary>What do I need?</summary><p>Windows 10 or 11 and Dota 2 on Steam. The editor opens in your browser, but your files never leave your computer.</p></details><details><summary>My mod stopped working after a game update. What now?</summary><p>Open the project in DotaCraft and build the VPK again. That is usually enough.</p></details></div>
 </section>
-<footer class="wrap"><p>DotaCraft is unofficial and not affiliated with Valve. Dota 2 is a trademark of Valve Corporation.</p><p>Anime model: AvatarSample_D, VRoid Project, CC0.</p></footer>
+<footer class="wrap"><p>DotaCraft is unofficial and not affiliated with Valve. Dota 2 is a trademark of Valve Corporation.</p><p>Anime models: VRoid Project, CC0. Armoured Maiden: warpstar and 8sianDude, CC BY 4.0.</p></footer>
 <script>
-const actor=document.getElementById('actor'),still=matchMedia('(prefers-reduced-motion:reduce)').matches?'-still':''
-for(const button of document.querySelectorAll('[data-clip]'))button.onclick=()=>{
-  const src='../img/'+button.dataset.clip+still+'.webp'
-  actor.previousElementSibling?.remove();actor.src=src
-  for(const b of document.querySelectorAll('[data-clip]'))b.setAttribute('aria-pressed',b===button)
+// Нове відео вантажиться під старим і змінює його, коли вже готове, тому картинка не завмирає.
+let on=document.getElementById('actor'),off=document.getElementById('next'),girl='maiden',clip='run',turn=0
+// Safari не показує прозорий WebM, для нього є mp4 на кольоровому тлі.
+const type=/^((?!chrome|android|firefox).)*safari/i.test(navigator.userAgent)?'.mp4':'.webm'
+const calm=matchMedia('(prefers-reduced-motion:reduce)').matches,at=(g,c)=>'../img/girls/'+g+'-'+c+type,kept=new Map()
+const keep=url=>{if(!kept.has(url))kept.set(url,fetch(url).then(r=>r.ok?r.blob():Promise.reject()).then(b=>URL.createObjectURL(b)).catch(()=>{kept.delete(url);return url}));return kept.get(url)}
+const ahead=()=>{for(const c of ['run','idle','attack'])keep(at(girl,c))}
+async function show(){
+  const mine=++turn
+  for(const b of document.querySelectorAll('[data-clip]'))b.setAttribute('aria-pressed',b.dataset.clip===clip)
+  for(const b of document.querySelectorAll('[data-girl]'))b.setAttribute('aria-pressed',b.dataset.girl===girl)
+  const src=await keep(at(girl,clip))
+  if(mine!==turn)return
+  off.oncanplay=async()=>{
+    off.oncanplay=null
+    if(mine!==turn)return
+    if(!calm)await off.play().catch(()=>{})
+    if(mine!==turn)return
+    off.classList.add('on');on.classList.remove('on');on.pause();[on,off]=[off,on];ahead()
+  }
+  off.src=src;off.load()
 }
+for(const b of document.querySelectorAll('[data-clip]'))b.onclick=()=>{clip=b.dataset.clip;show()}
+for(const b of document.querySelectorAll('[data-girl]'))b.onclick=()=>{girl=b.dataset.girl;show()}
+// Поза екраном відео не грає й не вантажить комп'ютер.
+if(!calm)new IntersectionObserver(([e])=>{if(!on.src)return;if(e.isIntersecting)on.play().catch(()=>{});else on.pause()}).observe(on.parentElement)
+show()
 </script>
 </body>
 </html>

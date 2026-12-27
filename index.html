@@ -71,6 +71,8 @@ select{background:#1c2734;color:inherit;padding:7px;border-radius:6px;max-width:
 #start>small{color:var(--mint);letter-spacing:2px}
 #sections{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
 #sections .cover{height:clamp(132px,19vh,205px)}
+#openWorld .cover{background:linear-gradient(165deg,#5d8f4a 0 38%,#c9b27a 38% 42%,#2f86a8 42% 60%,#8a6a52 60% 64%,#4a3b46 64%)}
+#worldStudio{width:min(1040px,92%);margin:4vh auto}#worldStudio .tools{margin:10px 0 24px}#riverPresets{display:flex;gap:8px}#riverPresets button{width:30px;height:30px;padding:0;border-radius:50%}
 #openCursors .cover{background:radial-gradient(ellipse at bottom,#394c9f,#101d36)}
 #cursorCover img{border:none;box-shadow:none;filter:drop-shadow(0 5px 6px #0009);width:25%}
 .cursors .tile img,.cursors .tile canvas,.cursors figure img,.cursors figure canvas{aspect-ratio:1;object-fit:contain;background:repeating-conic-gradient(#252f40 0 25%,#18222e 0 50%) 0/18px 18px}
@@ -179,9 +181,16 @@ select{background:#1c2734;color:inherit;padding:7px;border-radius:6px;max-width:
 #modContents{border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin-top:18px}#modContents h2{margin:0;font-size:20px}#modContents .tools{margin:12px 0}
 #modFiles details{border-top:1px solid var(--line)}#modFiles summary{cursor:pointer;padding:9px 2px}#modFiles pre{max-height:240px;overflow:auto;margin:0 0 10px;padding:10px;background:#080b10;border-radius:8px;font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere}
 @media(max-width:760px){#sections{grid-template-columns:1fr}.characterHead img{width:75px}#characterTabs button{padding:8px}}
+#install{background:#173b36;border-color:#366359}#updateBar{border:1px solid #366359;border-radius:10px;padding:10px 14px;margin:0 0 22px}#updateBar a{color:var(--mint);font-weight:600}
+#effectStudio{width:min(1040px,92%);margin:18px auto}#effectStudio .primary,#shareBox .primary{background:var(--mint);color:#10221e;font-weight:700}#effectPresets{display:flex;gap:8px}#effectPresets button{width:30px;height:30px;padding:0;border-radius:50%;border:2px solid #ffffff35}
+#effectShades{display:grid;grid-template-columns:repeat(auto-fill,minmax(74px,1fr));gap:10px;margin:18px 0}#effectShades i{display:block;height:34px}#effectShades i:first-child{border-radius:8px 8px 0 0}#effectShades i:last-child{border-radius:0 0 8px 8px}
+#shareBox{border:1px solid var(--mint);border-radius:12px;padding:14px;margin:10px 0}#shareBox h3{margin:0 0 8px}#shareBox>input,#shareBox textarea{width:100%;font:inherit;color:inherit;background:#191f29;border:1px solid var(--line);border-radius:9px;padding:8px 10px}#shareImage{height:72px;border-radius:8px}
+.project .about{display:flex;gap:12px;margin:8px 0;align-items:flex-start}.project .about img{width:150px;border-radius:8px}.project .about p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+#libraryDialog{width:min(860px,95vw)}#libraryGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:14px}#libraryGrid article{display:flex;flex-direction:column;gap:6px;padding:10px;border:1px solid var(--line);border-radius:12px;background:#111820}#libraryGrid img{width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:8px;background:#1b2735}#libraryGrid button{margin-top:auto}#libraryGrid a{color:inherit}#libraryStatus{min-height:1.4em;color:var(--mint)}
 </style>
-<header><div class="tools"><button hidden id="back" title="Назад до головного меню" aria-label="Назад">←</button><b>◈ Dota<em>Craft</em>　<small>Dota 2</small></b><button id="projects" title="Мої проєкти" disabled><span id="projectName">Мої проєкти</span> ▾</button></div><button hidden id="shop">Перегляд магазину</button><div class="tools"><select id="language" aria-label="Мова · Language · Язык" disabled><option value="uk" lang="uk">Українська</option><option value="en" lang="en">English</option><option value="ru" lang="ru">Русский</option></select><button id="build" disabled>Зібрати VPK</button></div></header>
+<header><div class="tools"><button hidden id="back" title="Назад до головного меню" aria-label="Назад">←</button><b>◈ Dota<em>Craft</em>　<small>Dota 2</small></b><button id="projects" title="Мої проєкти" disabled><span id="projectName">Мої проєкти</span> ▾</button></div><button hidden id="shop">Перегляд магазину</button><div class="tools"><select id="language" aria-label="Мова · Language · Язык" disabled><option value="uk" lang="uk">Українська</option><option value="en" lang="en">English</option><option value="ru" lang="ru">Русский</option></select><button id="uninstall" hidden>Прибрати з Доти</button><button id="install" disabled>Поставити в Доту</button><button id="build" disabled>Зібрати VPK</button></div></header>
 <section id="start">
+<p id="updateBar" hidden><span id="updateText"></span> <a id="updateLink" target="_blank" rel="noopener">Скачати</a></p>
 <small>МАЙСТЕРНЯ DOTA 2</small><h1>Що редагуємо?</h1>
 <div id="sections">
 <button id="openItems"><span class="cover" id="itemCover"></span><strong>Іконки предметів</strong><small id="itemCount">Магазин</small></button>
@@ -190,6 +199,7 @@ select{background:#1c2734;color:inherit;padding:7px;border-radius:6px;max-width:
 <button id="openKills"><span class="cover word">RAMPAGE!</span><strong>Серії вбивств</strong><small id="killsCount">Запис та імпорт</small></button>
 <button id="openAnnouncer"><span class="cover wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span><strong>Коментатор</strong><small id="announcerCount">Запис та імпорт</small></button>
 <button id="openCursors"><span class="cover" id="cursorCover"></span><strong>Курсори</strong><small id="cursorCount">Імпорт PNG та малювання</small></button>
+<button id="openWorld"><span class="cover" aria-hidden="true"></span><strong>Світ Доти</strong><small id="worldCount">Кур’єр, варди, дерева, земля й річка</small></button>
 </div>
 <p id="startStatus" role="status">Завантаження каталогу…</p>
 <section id="modContents" hidden>
@@ -209,9 +219,30 @@ select{background:#1c2734;color:inherit;padding:7px;border-radius:6px;max-width:
 <div class="characterHead"><img id="face" alt=""><div><small>КАСТОМІЗАЦІЯ ПЕРСОНАЖА</small><h2 id="characterName"></h2></div><button id="otherHero">← Герої</button></div>
 <div class="tools" id="characterTabs">
 <button id="tabIcons">Іконки здібностей</button><button id="tabPortrait">Портрети</button>
-<button id="tabModel">3D-модель</button>
+<button id="tabModel">3D-модель</button><button id="tabEffects">Колір ефектів</button>
 <button id="openVoice">Озвучення</button><button id="tabSfx">Звуки здібностей</button>
 </div><small id="characterStatus" role="status"></small>
+</section>
+<section id="effectStudio" hidden>
+<h2>Колір ефектів</h2>
+<p>Вибери колір, і всі заклинання героя стануть такого відтінку. Білі й сірі місця не зміняться.</p>
+<div class="tools"><label>Колір <input id="effectColor" type="color" value="#a040ff"></label><span id="effectPresets"></span></div>
+<div id="effectShades"></div>
+<small id="effectCount"></small>
+<div class="tools"><button id="effectSave" class="primary" disabled>Додати до мода</button><button id="effectForget" hidden>Повернути оригінал</button></div>
+<small>Ефекти дорогих предметів (аркани, імортали) лишаться своїми. Частина кольорів намальована прямо в текстурах, вони теж не зміняться.</small>
+</section>
+<section id="worldStudio" hidden>
+<h2>Світ Доти</h2>
+<p>Зміни одразу йдуть у мод. Бачиш їх тільки ти, для інших гравців карта лишається звичайною.</p>
+<h3>Земля й дерева</h3>
+<div class="tools"><label>Земля <select id="worldGround"></select></label><label>Дерева <select id="worldTrees"></select></label></div>
+<h3>Річка</h3>
+<div class="tools"><label><input id="riverOn" type="checkbox"> Своя вода</label><label>Колір <input id="riverColor" type="color" value="#2f9be0"></label><span id="riverPresets"></span></div>
+<h3>Свої моделі</h3>
+<p>Постав сюди власну модель або збери її з фігур. Кур’єрів чотири, бо в кожної сторони є пішки і з крилами. Варди спостереження й прозріння в грі мають одну модель.</p>
+<div class="tools" id="worldModels"></div>
+<small id="worldStatus" role="status"></small>
 </section>
 <section id="modelStudio" hidden>
 <div id="modelStage"><canvas id="modelCanvas" aria-label="3D-модель"></canvas>
@@ -226,8 +257,9 @@ select{background:#1c2734;color:inherit;padding:7px;border-radius:6px;max-width:
 <p id="modelStatus" role="status">Вибери модель або відкрий свою.</p><button id="openBones">Кістки й форма</button></div>
 <div class="card" id="workPanel" hidden>
 <div id="workMode"><button id="modeHero">Замінити героя</button><button id="modeItem">Змінити річ</button></div>
-<div id="heroBox"><small>Тут твоя модель замінить героя повністю. Моделі .vrm, Mixamo та Garry's Mod самі стануть на його кістки. Інші підсунь так, щоб збіглися з напівпрозорим героєм.</small><button id="addHero" class="primary">＋ Додати свою модель</button><button id="addAnime" hidden>✦ Готовий аніме-скін</button>
-<label class="check"><input id="modelBend" type="checkbox">Гнути разом із героєм</label><label class="check"><input id="modelKeep" type="checkbox">Залишити зброю героя</label><button id="workTry">▶ Перевірити в русі</button></div>
+<div id="heroBox"><small id="heroHelp">Тут твоя модель замінить героя повністю. Моделі .vrm, Mixamo та Garry's Mod самі стануть на його кістки. Інші підсунь так, щоб збіглися з напівпрозорим героєм.</small><button id="addHero" class="primary">＋ Додати свою модель</button><button id="openLibrary">Бібліотека скінів</button><button id="addAnime" hidden>✦ Готовий аніме-скін</button>
+<label class="check" id="bendBox"><input id="modelBend" type="checkbox">Гнути разом із героєм</label><label class="check" id="keepBox"><input id="modelKeep" type="checkbox">Залишити зброю героя</label><div id="swayBox" hidden><label class="check" title="У редакторі цього не видно, лише в грі"><input id="modelSway" type="checkbox">Волосся й одяг гойдаються в грі</label></div>
+<div id="upBox"><label for="modelUp"><span>Випрямити спину</span> <span id="upText">0°</span></label><input id="modelUp" type="range" min="0" max="40" value="0"></div><button id="workTry">▶ Перевірити в русі</button></div>
 <div id="itemBox"><label for="modelPart">Яку річ змінюємо</label><select id="modelPart"></select></div>
 <label class="check"><input id="hideOriginal" type="checkbox"><span id="hideText">Сховати оригінальну модель</span></label>
 <div id="workList"></div>
@@ -248,6 +280,10 @@ select{background:#1c2734;color:inherit;padding:7px;border-radius:6px;max-width:
 </details>
 </div>
 </section>
+<dialog id="libraryDialog" aria-labelledby="libraryTitle">
+<div class="row"><h2 id="libraryTitle">Бібліотека скінів</h2><button onclick="this.closest('dialog').close()">Закрити</button></div>
+<p><small>Моделі з вільними ліцензіями. Вибери одну, і вона сама стане на кістки героя. Файл качається з сайту один раз.</small></p>
+<div id="libraryGrid"></div><p id="libraryStatus" role="status"></p></dialog>
 <dialog id="bonesDialog" aria-label="Кістки й форма"></dialog>
 <section id="announcerBar" hidden>
 <h2 id="packTitle"></h2><small id="packHelp"></small>
@@ -275,6 +311,12 @@ select{background:#1c2734;color:inherit;padding:7px;border-radius:6px;max-width:
 <div class="row"><h2 id="projectsTitle">Мої проєкти</h2><button onclick="this.closest('dialog').close()">Закрити</button></div>
 <p><small>Проєкти лежать у цьому браузері. Важливе краще експортувати у файл: буде запасна копія, і можна перенести на інший комп'ютер.</small> <small>Можна відкрити й чужий VPK, для нього буде новий проєкт.</small></p>
 <div class="tools"><button id="newProject">+ Новий проєкт</button><button id="importProject">Імпорт проєкту або VPK</button><input id="projectFile" type="file" hidden accept=".dotacraft,.vpk"></div>
+<div id="shareBox" hidden><h3 id="shareTitle"></h3>
+<label for="shareAuthor">Автор</label><input id="shareAuthor" maxlength="60" autocomplete="off">
+<label for="shareText">Опис</label><textarea id="shareText" maxlength="600" rows="3" placeholder="Що змінено і для якого героя"></textarea>
+<div class="tools"><button id="sharePick">Вибрати картинку</button><input id="shareFile" type="file" hidden accept="image/png,image/jpeg,image/webp"><img id="shareImage" alt="" hidden></div>
+<div class="tools"><button id="shareSave" class="primary">Зберегти файл</button><button id="shareCancel">Скасувати</button></div>
+<small>Друг відкриє цей файл через «Імпорт проєкту або VPK» і побачить твою картинку з описом.</small></div>
 <div id="projectList"></div><p id="projectsStatus" role="status"></p></dialog>
 <dialog id="shopDialog">
 <div class="row"><h2>Магазин · макет</h2><button onclick="this.closest('dialog').close()">Закрити</button></div>

@@ -217,12 +217,58 @@ const invisible=`"Layer0"
 	"TextureFresnelWarpRim"	"materials/default/default_fresnelwarprim.tga"
 }
 `
+// Ланцюжки, які гойдаються: волосся, спідниця, плащ. Дані з браузера, тож усе перевіряється.
+export function readSway(sway,names){
+  if(sway===undefined)return []
+  if(!Array.isArray(sway)||sway.length>64||sway.some(c=>!names.includes(c?.bone)||!Array.isArray(c.points)||c.points.length<2||c.points.length>6||
+    c.points.some(p=>!Array.isArray(p)||p.length!==3||p.some(v=>typeof v!=='number'||!(Math.abs(v)<1000)))))throw Error('Невірна 3D-модель.')
+  return sway.map(({bone,points},i)=>({bone,names:points.map((_,k)=>'dc_'+i+'_'+k),points:points.map(([x,y,z])=>[z/.0254,x/.0254,y/.0254])}))
+}
+// Матриця повороту Source з кутів: нахил, поворот, крен. І назад.
+const spin=([pitch,yaw,roll])=>{
+  const [p,y,r]=[pitch,yaw,roll].map(a=>a*Math.PI/180),[sp,cp,sy,cy,sr,cr]=[p,y,r].flatMap(a=>[Math.sin(a),Math.cos(a)])
+  return [cp*cy,sr*sp*cy-cr*sy,cr*sp*cy+sr*sy,cp*sy,sr*sp*sy+cr*cy,cr*sp*sy-sr*cy,-sp,sr*cp,cr*cp]
+}
+const anglesOf=m=>[Math.asin(Math.max(-1,Math.min(1,-m[6]))),Math.atan2(m[3],m[0]),Math.atan2(m[7],m[8])].map(a=>a*180/Math.PI)
+const turned=(m,v)=>[0,3,6].map(i=>m[i]*v[0]+m[i+1]*v[1]+m[i+2]*v[2]),product=(a,b)=>[0,3,6].flatMap(i=>[0,1,2].map(k=>a[i]*b[k]+a[i+1]*b[k+3]+a[i+2]*b[k+6]))
+const back=m=>[m[0],m[3],m[6],m[1],m[4],m[7],m[2],m[5],m[8]],long=v=>Math.hypot(...v)||1
+// Нові кістки ростуть від кісток героя. Вісь X кожної дивиться на наступний суглоб.
+export function addSway(roots,chains){
+  const world=new Map()
+  const walk=(b,m,at)=>{
+    const here=m?at.map((v,i)=>v+turned(m,b.origin)[i]):b.origin,own=m?product(m,spin(b.angles)):spin(b.angles)
+    world.set(b.name,{b,m:own,at:here})
+    for(const c of b.children||[])if(c._class==='Bone')walk(c,own,here)
+  }
+  for(const b of roots)if(b._class==='Bone')walk(b)
+  for(const {bone,names,points} of chains){
+    let up=world.get(bone)
+    if(!up)throw Error('У деталі немає потрібної кістки.')
+    points.forEach((p,k)=>{
+      const next=k<points.length-1?points[k+1].map((v,i)=>v-p[i]):null
+      let m=up.m
+      if(next){
+        const x=next.map(v=>v/long(next)),side=Math.abs(x[2])<.9?[0,0,1]:[1,0,0]
+        let y=[side[1]*x[2]-side[2]*x[1],side[2]*x[0]-side[0]*x[2],side[0]*x[1]-side[1]*x[0]];y=y.map(v=>v/long(y))
+        const z=[x[1]*y[2]-x[2]*y[1],x[2]*y[0]-x[0]*y[2],x[0]*y[1]-x[1]*y[0]]
+        m=[x[0],y[0],z[0],x[1],y[1],z[1],x[2],y[2],z[2]]
+      }
+      const b={_class:'Bone',name:names[k],origin:turned(back(up.m),p.map((v,i)=>v-up.at[i])),angles:anglesOf(product(back(up.m),m)),do_not_discard:true,children:[]}
+      ;(up.b.children??=[]).push(b);up={b,m,at:p}
+    })
+  }
+}
+// Перший суглоб тримає герой, далі що ближче до кінця, то вільніше.
+// Компілятор приймає пружність тільки дробом: на «1» замість «1.0» він зупиняється.
+const float=n=>({$typed:n.toFixed(6)})
+export const clothChain=({names})=>({_class:'ClothChain',root_bone:names[0],chain:{joints:names.map((name,k)=>({joint_name:name,...k?{joint_parent:names[k-1]}:{simulate:false},
+  stretch_spring:float(1),bend_spring:float(.3),goal_strength:float(k?Math.max(.25,.6-.12*k):1),goal_damping:float(.1)}))}})
 // Замінює цілого героя. Модель тіла лишається Valve, бо в ній анімації: невидимим стає лише її матеріал.
 // Нову сітку з усім скелетом героя несе перша стандартна річ, решта речей порожні.
-export function heroSource({names,meshes},[body,...items],tools){
+export function heroSource({names:own0,meshes,sway},[body,...items],tools){
   const {src}=tools,own=path.basename(body,'.vmdl_c')
   if(!items.length)throw Error('У цього героя немає стандартних речей, тож повністю його не заміниш.')
-  const list=meshes.map(m=>readMesh(m,names.length))
+  const chains=readSway(sway,own0),names=[...own0,...chains.flatMap(c=>c.names)],list=meshes.map(m=>readMesh(m,names.length))
   if(!list.length)throw Error('У деталі немає змін.')
   if(list.reduce((n,m)=>n+m.index.length/3,0)>100000)throw Error('Завелика 3D-модель: понад 100 000 трикутників.')
   decompile([body,...items],tools)
@@ -234,6 +280,7 @@ export function heroSource({names,meshes},[body,...items],tools){
     fs.mkdirSync(path.join(src,path.dirname(f)),{recursive:true})
     fs.writeFileSync(path.join(src,f),invisible)
   }
+  addSway(node('Skeleton').children,chains)
   const parts=items.slice(1).map(file=>{
     const bone=open(file).find(n=>n._class==='Skeleton')?.children.find(b=>b._class==='Bone')?.name
     return modelSource({file,bone,hide:true,meshes:[]},tools)
@@ -242,20 +289,40 @@ export function heroSource({names,meshes},[body,...items],tools){
   fs.writeFileSync(path.join(src,mesh),meshDmx({bones:node('Skeleton').children.filter(b=>b._class==='Bone'),names,meshes:list,materials:writeMaterials(list,src,folder)}))
   fs.writeFileSync(path.join(src,carrier),writeKv({rootNode:{_class:'RootNode',children:[
     ...nodes.filter(n=>n._class==='BoneMarkupList'),{_class:'RenderMeshList',children:[{_class:'RenderMeshFile',name:'dotacraft',filename:mesh}]},
-    {_class:'MaterialGroupList',children:[{_class:'DefaultMaterialGroup',name:'default',remaps:[]}]},node('Skeleton')]}}))
+    {_class:'MaterialGroupList',children:[{_class:'DefaultMaterialGroup',name:'default',remaps:[]}]},node('Skeleton'),...chains.map(clothChain)]}}))
   return {sources:[path.join(src,carrier),...parts.map(p=>p.vmdl),...[...hidden].map(f=>path.join(src,f))],files:items,folders:[folder,...parts.map(p=>p.folder)],hidden:[...hidden]}
 }
 // Для деяких моделей Source2Viewer зберігає рухи, але забуває вписати їх у .vmdl. Перелік беремо з блока ASEQ.
-function sequences(file,{src,pak,vrf}){
+function readSequences(file,{src,pak,vrf}){
   const text=execFileSync(vrf,['-i',pak,'-f',file,'-b','ASEQ'],{cwd:src,windowsHide:true,timeout:120000,maxBuffer:64000000,encoding:'utf8'}),at=text.indexOf('<!-- kv3')
   if(at<0)throw Error('Не вдалося прочитати модель.')
-  const list=parseKv(text.slice(at)).m_localS1SeqDescArray.map(s=>{
+  return parseKv(text.slice(at))
+}
+function sequences(file,game,src){
+  const list=game.m_localS1SeqDescArray.map(s=>{
     const source=file.replace(/\.vmdl_c$/,'_'+s.m_sName+'.dmx'),act=s.m_activityArray[0]
     return fs.existsSync(path.join(src,source))&&{_class:'AnimFile',name:s.m_sName,source_filename:source,fade_in_time:s.m_transition.m_flFadeInTime,fade_out_time:s.m_transition.m_flFadeOutTime,looping:s.m_flags.m_bLooping,delta:false,worldSpace:false,hidden:s.m_flags.m_bHidden,
       ...act&&{activity_name:act.m_name,activity_weight:act.m_nWeight},...s.m_footMotion.length||/run|walk/i.test(s.m_sName)?{children:[{_class:'ExtractMotion',extract_tx:true,extract_ty:false,extract_tz:false,extract_rz:false,linear:false,quadratic:false,motion_type:'uniform'}]}:{}}
   }).filter(Boolean)
   if(!list.length)throw Error('Не вдалося прочитати модель.')
   return list
+}
+// Сервер Доти називає анімації номерами зі своєї моделі, тому порядок має бути такий самий, як у грі.
+// Декомпілятор ставить частини поворотів у кінець і губить позначки на зразок injured, тут це повертаємо.
+export function orderMoves(moves,game){
+  const flat=n=>n._class==='Folder'?n.children.flatMap(flat):[n],nodes=moves.children.flatMap(flat),pose=nodes.find(n=>n._class==='AnimBindPose'),left=new Set(nodes),same=(a,b)=>a?.toLowerCase()===b.toLowerCase()
+  const names=game.m_localSequenceNameArray,last=names.findLastIndex(name=>nodes.some(n=>same(n.name,name))),acts=new Map(game.m_localS1SeqDescArray.map(s=>[s.m_sName.toLowerCase(),s.m_activityArray]))
+  const list=names.slice(0,last+1).map(name=>{
+    const node=nodes.find(n=>left.has(n)&&same(n.name,name))
+    if(!node)return {...pose,_class:'AnimBindPose',name}
+    left.delete(node)
+    // Для бігу з шаром поворотів компілятор сам додає ще одну анімацію. Якщо в грі вона не поруч, шар прибираємо, інакше номери з'їдуть.
+    if(names.includes('@@'+name)&&names[names.indexOf(name)+1]!=='@@'+name)node.children=node.children?.filter(c=>c._class!=='AnimAddLayer')
+    const have=new Set((node.children||[]).filter(c=>c._class==='ActivityModifier').map(c=>c.activity_name)),extra=(acts.get(name.toLowerCase())||[]).slice(1).filter(a=>!have.has(a.m_name))
+    if(extra.length)node.children=[...node.children||[],...extra.map(a=>({_class:'ActivityModifier',activity_name:a.m_name,activity_weight:a.m_nWeight}))]
+    return node
+  })
+  moves.children=[...list,...left]
 }
 // Істота не має окремих речей, тому сітку міняємо в самій її моделі. Кістки, рухи, звуки й точки ефектів лишаються.
 export function creatureSource({file,names,meshes},{src,pak,vrf}){
@@ -267,11 +334,36 @@ export function creatureSource({file,names,meshes},{src,pak,vrf}){
   const bones=nodes.find(n=>n._class==='Skeleton')?.children.filter(b=>b._class==='Bone')
   const moves=nodes.find(n=>n._class==='AnimationList'),any=n=>n._class==='AnimFile'||n.children?.some(any)
   if(!bones?.length||!moves)throw Error('Не вдалося прочитати модель.')
-  if(!any(moves))moves.children=sequences(file,{src,pak,vrf})
+  const game=readSequences(file,{src,pak,vrf})
+  if(!any(moves))moves.children=sequences(file,game,src)
+  orderMoves(moves,game)
   const folder='materials/dotacraft/'+source.replace(/\.vmdl$/,'').replace(/^models\//,'').replaceAll('/','_'),mesh=source.replace(/\.vmdl$/,'_dotacraft.dmx')
   fs.writeFileSync(path.join(src,mesh),meshDmx({bones,names,meshes:list,materials:writeMaterials(list,src,folder)}))
   root.rootNode.children=[...nodes.filter(n=>!['RenderMeshList','LODGroupList','MaterialGroupList'].includes(n._class)),
     {_class:'RenderMeshList',children:[{_class:'RenderMeshFile',name:'dotacraft',filename:mesh}]},{_class:'MaterialGroupList',children:[{_class:'DefaultMaterialGroup',name:'default',remaps:[]}]}]
   fs.writeFileSync(vmdl,writeKv(root))
   return {vmdl,folder}
+}
+// Дерево стоїть на одній кістці й має пеньок. Міняємо стовбур із кроною, пеньок лишається.
+// Одна модель іде замість усіх дерев своєї сторони, тож матеріали в них спільні.
+export function treeSources({file,also,names,meshes},{src,pak,vrf}){
+  const list=meshes.map(m=>readMesh(m,names.length))
+  if(!list.length)throw Error('У деталі немає змін.')
+  if(list.reduce((n,m)=>n+m.index.length/3,0)>20000)throw Error('Завелике дерево: понад 20 000 трикутників. На карті їх сотні, і гра почне гальмувати.')
+  for(const m of list){m.joints.fill(0);m.weights=m.weights.map((_,i)=>i%4?0:1)}
+  const files=[file,...also],folder='materials/dotacraft/'+file.split('/').pop().replace('.vmdl_c','')
+  decompile(files,{src,pak,vrf})
+  const materials=writeMaterials(list,src,folder)
+  return {folder,files,sources:files.map(f=>{
+    const source=f.replace(/_c$/,''),vmdl=path.join(src,source),root=parseKv(fs.readFileSync(vmdl,'utf8')),nodes=root.rootNode.children
+    const bones=nodes.find(n=>n._class==='Skeleton')?.children.filter(b=>b._class==='Bone'),shapes=nodes.find(n=>n._class==='RenderMeshList')?.children.filter(m=>!/stump/.test(m.name))
+    if(!bones?.length||!shapes?.length)throw Error('Не вдалося прочитати модель.')
+    const mesh=source.replace(/\.vmdl$/,'_dotacraft.dmx')
+    fs.writeFileSync(path.join(src,mesh),meshDmx({bones,names:[bones[0].name],meshes:list,materials}))
+    for(const s of shapes)s.filename=mesh
+    const moves=nodes.find(n=>n._class==='AnimationList')
+    if(moves)orderMoves(moves,readSequences(f,{src,pak,vrf}))
+    fs.writeFileSync(vmdl,writeKv(root))
+    return vmdl
+  })}
 }

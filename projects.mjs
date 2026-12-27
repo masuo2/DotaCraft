@@ -1,7 +1,7 @@
 // Проєкти в IndexedDB і їхній файл .dotacraft: стиснений gzip JSON.
 import {lang,t,fromServer} from './i18n.mjs'
 
-const parts=['items','menu','recordings','rest','mod','models']
+const parts=['items','menu','recordings','rest','mod','models','effects','world','about']
 const maxText=400*1024*1024
 const isObject=v=>!!v&&typeof v==='object'&&!Array.isArray(v)
 
@@ -32,7 +32,7 @@ export function contents(files){
 }
 export const countText=rows=>rows.map(([name,n])=>t(name)+' '+n).join(', ')
 
-export async function encodeProject({name,items,menu,recordings,rest,mod,models}){
+export async function encodeProject({name,items,menu,recordings,rest,mod,models,effects,world,about}){
   // Один дубль може бути на багатьох репліках, тому звук записується один раз.
   const clips=[],index=new Map(),lines={}
   for(const [id,blob] of Object.entries(recordings||{})){
@@ -40,7 +40,7 @@ export async function encodeProject({name,items,menu,recordings,rest,mod,models}
     lines[id]=index.get(blob)
   }
   const other=rest&&{count:rest.count,packs:await Promise.all(rest.packs.map(toBase64))}
-  const json=JSON.stringify({format:'dotacraft',version:1,name,items:items||{},menu:menu||{},clips,lines,rest:other,models,
+  const json=JSON.stringify({format:'dotacraft',version:1,name,items:items||{},menu:menu||{},clips,lines,rest:other,models,effects,world,about,
     mod:mod&&{files:mod.files,icons:mod.icons,sounds:await Promise.all(Object.entries(mod.sounds).map(async([id,blob])=>[id,await toBase64(blob)]))}})
   return new Response(new Blob([json]).stream().pipeThrough(new CompressionStream('gzip'))).blob()
 }
@@ -143,26 +143,46 @@ export async function decodeProject(file){
     need(isObject(data.models)&&Object.keys(data.models).length<=500)
     const mesh=m=>{need(isObject(m));return {position:base64(m.position,5000000),normal:base64(m.normal,5000000),uv:base64(m.uv,3300000),index:base64(m.index,5000000),image:base64(m.image,8000000,pngStart),...m.two&&{two:true}}}
     const skin=m=>({joints:base64(m.joints,4000000),weights:base64(m.weights,8000000)})
+    // Ланцюжки кісток, які гойдаються: від якої кістки героя ростуть і де їхні суглоби.
+    const chains=v=>{need(Array.isArray(v)&&v.length<=64);return v.map(c=>{need(isObject(c)&&typeof c.bone==='string'&&c.bone.length<=200&&Array.isArray(c.points)&&c.points.length>1&&c.points.length<=6);return {bone:c.bone,points:c.points.map(p=>{need(Array.isArray(p)&&p.length===3);return p.map(n=>number(n,-1000,1000))})}})}
     const meshes=v=>{need(Array.isArray(v)&&v.length<=200);return v}
     models=Object.fromEntries(Object.entries(data.models).map(([file,p])=>{
       need(!file.includes('..')&&/^models\/[\w/.-]{1,200}\.vmdl_c$/.test(file)&&isObject(p)&&/^\w{1,60}$/.test(p.hero)&&isObject(p.build))
       const names=p.build.names,bone=v=>typeof v==='string'&&v.length<=200
       need(names?Array.isArray(names)&&names.length>0&&names.length<=1000&&names.every(bone):bone(p.build.bone))
       return [file,{
-        hero:p.hero,name:String(p.name).slice(0,80),hide:!!p.hide,...names&&{bend:p.bend!==false,...p.keep&&{keep:true}},
+        hero:p.hero,name:String(p.name).slice(0,80),hide:!!p.hide,...names&&{bend:p.bend!==false,...p.keep&&{keep:true},...p.up&&{up:number(p.up,0,40)},...p.sway===false&&{sway:false}},
         objects:meshes(p.objects).map(o=>{
           need(isObject(o)&&['box','sphere','cylinder','cone','torus','model'].includes(o.type)&&Array.isArray(o.matrix)&&o.matrix.length===16)
           const item={type:o.type,color:color(o.color),shine:number(o.shine,0,1),glow:number(o.glow,0,1),matrix:o.matrix.map(v=>number(v,-100000,100000))}
           if(o.name)item.name=String(o.name).slice(0,60)
           if(o.type==='model'){
             if(o.names){need(Array.isArray(o.names)&&o.names.length<=1000&&o.names.every(bone));item.names=o.names}
+            if(o.names&&o.sway)item.sway=chains(o.sway)
             item.data=meshes(o.data).map(m=>({...mesh(m),...m.cut&&{cut:true},...o.names&&skin(m)}))
           }
           return item
         }),
-        build:{file,...names?{hero:p.hero,names,...p.build.creature===true&&{creature:true},...p.keep&&{keep:true}}:{bone:p.build.bone,hide:!!p.hide},meshes:meshes(p.build.meshes).map(m=>({...mesh(m),...names&&skin(m),...m.mask!==undefined&&{mask:base64(m.mask,8000000,pngStart)},shine:number(m.shine,0,1),glow:number(m.glow,0,1)}))}
+        build:{file,...names?{hero:p.hero,names,...p.build.creature===true&&{creature:true},...p.keep&&{keep:true},...p.build.sway&&{sway:chains(p.build.sway)}}:{bone:p.build.bone,hide:!!p.hide},meshes:meshes(p.build.meshes).map(m=>({...mesh(m),...names&&skin(m),...m.mask!==undefined&&{mask:base64(m.mask,8000000,pngStart)},shine:number(m.shine,0,1),glow:number(m.glow,0,1)}))}
       }]
     }))
+  }
+  let effects,world,about
+  if(data.world!=null){
+    need(isObject(data.world))
+    world={}
+    for(const key of ['ground','trees'])if(data.world[key]){need(['winter','autumn','spring','desert'].includes(data.world[key]));world[key]=data.world[key]}
+    if(data.world.river)world.river=color(data.world.river)
+  }
+  if(data.effects!=null){
+    need(isObject(data.effects)&&Object.keys(data.effects).length<=300)
+    effects=Object.fromEntries(Object.entries(data.effects).map(([hero,c])=>{need(/^\w{1,60}$/.test(hero)&&typeof c==='string');return [hero,color(c)]}))
+  }
+  // Підпис автора: тільки текст і картинка PNG.
+  if(data.about!=null){
+    const {author,text,image}=data.about
+    need([author,text].every(v=>v===undefined||typeof v==='string'))
+    about={author:(author||'').slice(0,60),text:(text||'').slice(0,600),image:image?base64(image,3000000,pngStart):''}
   }
   const m=data.menu,clips=data.clips.map(readClip)
   return {
@@ -176,7 +196,7 @@ export async function decodeProject(file){
       need(/^sounds\/[\w/.-]{1,200}$/.test(id)&&Number.isInteger(i)&&!!clips[i])
       return [id,clips[i]]
     })),
-    rest,mod,models
+    rest,mod,models,effects,world,about
   }
 }
 
@@ -221,7 +241,10 @@ function tally(key,value){
   if(key==='menu')return {menu:!!(value?.movie||value?.photo||value?.hideTop||value?.hideBottom)}
   if(key==='rest')return {rest:value?.count||0}
   if(key==='mod')return value?{contents:contents(value.files).map(([name,files])=>[name,files.length])}:{}
+  if(key==='about')return {about:value?{author:value.author,text:value.text,image:!!value.image}:undefined}
   const ids=Object.keys(value||{})
+  if(key==='effects')return {effects:ids.length}
+  if(key==='world')return {world:ids.length}
   if(key==='models')return {models:ids.length}
   if(key==='recordings')return {sounds:ids.length}
   const cursors=ids.filter(id=>id.startsWith('cursor_')).length
@@ -315,6 +338,8 @@ export async function openProjects(){
   }
   return {
     current,storage,list,activate,add,load,
+    about:id=>read(at(id,'about')),
+    describe:(id,about)=>change((list,store)=>{Object.assign(find(list,id),tally('about',about));store.put(about,at(id,'about'))}),
     rename:(id,name)=>change(list=>{find(list,id).name=uniqueName(cleanName(name),list.filter(p=>p.id!==id))}),
     async copy(id){const data=await load(id);return add(t('{name} — копія',{name:data.name}),data)},
     remove:id=>change((list,store)=>{
@@ -326,7 +351,7 @@ export async function openProjects(){
 }
 
 // ---- Вікно «Мої проєкти» ----
-export async function projectsDialog(projects,{unsaved,mayLeave,busy,checkImage,readIcon,readSound}){
+export async function projectsDialog(projects,{unsaved,mayLeave,busy,checkImage,readIcon,readSound,readCover}){
   const $=id=>document.getElementById(id)
   const status=text=>$('projectsStatus').textContent=text
   let working=null
@@ -350,6 +375,44 @@ export async function projectsDialog(projects,{unsaved,mayLeave,busy,checkImage,
     await projects.activate(id)
     location.reload()
   }
+  async function save(id){
+    status(t('Готую файл…'))
+    const data=await projects.load(id),a=document.createElement('a')
+    a.href=URL.createObjectURL(await encodeProject(data));a.download=fileName(data.name);a.click()
+    setTimeout(()=>URL.revokeObjectURL(a.href),60000)
+    status(t('Збережено файл «{name}».',{name:a.download})+(id===projects.current&&unsaved()?' '+t('Незбережених чернеток у ньому немає.'):''))
+  }
+  // Підпис автора міг прийти з чужого файла, тому показується лише як текст.
+  function card(p){
+    const box=document.createElement('div'),text=document.createElement('p')
+    box.className='about'
+    if(p.about.image){
+      const image=new Image();image.alt='';box.append(image)
+      projects.about(p.id).then(a=>{if(a?.image)image.src=png+a.image}).catch(()=>{})
+    }
+    text.textContent=[p.about.text,p.about.author&&t('Автор: {name}',{name:p.about.author})].filter(Boolean).join('\n')
+    box.append(text)
+    return box
+  }
+  let shared=null,cover=''
+  const showCover=()=>{$('shareImage').hidden=!cover;if(cover)$('shareImage').src=png+cover}
+  async function share(p){
+    const about=await projects.about(p.id)||{}
+    shared=p.id;cover=about.image||''
+    $('shareTitle').textContent=t('Поділитися «{name}»',{name:p.name})
+    $('shareAuthor').value=about.author||'';$('shareText').value=about.text||'';showCover()
+    $('shareBox').hidden=false;$('shareBox').scrollIntoView({block:'nearest'});status('')
+  }
+  $('sharePick').onclick=()=>$('shareFile').click()
+  $('shareFile').onchange=e=>{
+    const file=e.target.files[0];e.target.value=''
+    if(file)run(async()=>{try{cover=await readCover(file)}catch{throw Error(t('Не вдалося відкрити картинку.'))}showCover()},true)
+  }
+  $('shareCancel').onclick=()=>{$('shareBox').hidden=true}
+  $('shareSave').onclick=()=>run(async()=>{
+    await projects.describe(shared,{author:$('shareAuthor').value.trim().slice(0,60),text:$('shareText').value.trim().slice(0,600),image:cover})
+    $('shareBox').hidden=true;await show();await save(shared)
+  })
   async function show(){
     const list=await projects.list()
     $('projectName').textContent=list.find(p=>p.id===projects.current)?.name||t('Проєкт видалено')
@@ -359,8 +422,8 @@ export async function projectsDialog(projects,{unsaved,mayLeave,busy,checkImage,
       row.className='project';row.classList.toggle('active',active);row.dataset.id=p.id
       name.value=p.name;name.maxLength=60;name.setAttribute('aria-label',t('Назва проєкту'))
       name.onchange=()=>run(async()=>{await projects.rename(p.id,name.value);await show();status(t('Назву збережено.'))})
-      info.textContent=[active?t('Відкрито зараз'):'',p.icons?t('іконки {n}',{n:p.icons}):'',p.sounds?t('звуки {n}',{n:p.sounds}):'',p.cursors?t('курсори {n}',{n:p.cursors}):'',p.menu?t('меню'):'',p.models?t('3D-деталі {n}',{n:p.models}):'',p.contents?t('у моді: {list}',{list:countText(p.contents)}):p.rest?t('інші файли {n}',{n:p.rest}):'',
-        p.icons||p.sounds||p.cursors||p.menu||p.rest||p.contents||p.models?'':t('порожній'),t('змінено {date}',{date:new Date(p.updated).toLocaleString(lang==='en'?'en-GB':lang,{dateStyle:'short',timeStyle:'short'})})].filter(Boolean).join(' · ')
+      info.textContent=[active?t('Відкрито зараз'):'',p.icons?t('іконки {n}',{n:p.icons}):'',p.sounds?t('звуки {n}',{n:p.sounds}):'',p.cursors?t('курсори {n}',{n:p.cursors}):'',p.menu?t('меню'):'',p.models?t('3D-деталі {n}',{n:p.models}):'',p.effects?t('ефекти героїв {n}',{n:p.effects}):'',p.world?t('світ Доти'):'',p.contents?t('у моді: {list}',{list:countText(p.contents)}):p.rest?t('інші файли {n}',{n:p.rest}):'',
+        p.icons||p.sounds||p.cursors||p.menu||p.rest||p.contents||p.models||p.effects||p.world?'':t('порожній'),t('змінено {date}',{date:new Date(p.updated).toLocaleString(lang==='en'?'en-GB':lang,{dateStyle:'short',timeStyle:'short'})})].filter(Boolean).join(' · ')
       tools.className='tools'
       const button=(text,kind,action)=>{
         const b=document.createElement('button')
@@ -369,24 +432,21 @@ export async function projectsDialog(projects,{unsaved,mayLeave,busy,checkImage,
         return b
       }
       if(!active)button(t('Відкрити'),'open',async()=>{if(canLeave())await open(p.id)})
-      button(t('Експорт'),'export',async()=>{
-        status(t('Готую файл…'))
-        const data=await projects.load(p.id),a=document.createElement('a')
-        a.href=URL.createObjectURL(await encodeProject(data));a.download=fileName(data.name);a.click()
-        setTimeout(()=>URL.revokeObjectURL(a.href),60000)
-        status(t('Збережено файл «{name}».',{name:a.download})+(active&&unsaved()?' '+t('Незбережених чернеток у ньому немає.'):''))
-      })
+      button(t('Експорт'),'export',()=>save(p.id))
+      button(t('Поділитися'),'share',()=>share(p))
       button(t('Копія'),'copy',async()=>{const made=await projects.copy(p.id);await show();status(t('Створено «{name}».',{name:made.name}))})
       if(!active)button(t('Видалити'),'remove',async()=>{
         if(!confirm(t('Видалити «{name}» разом з усіма правками? Повернути вийде, тільки якщо є файл експорту.',{name:p.name})))return
         await projects.remove(p.id);await show();status(t('Проєкт «{name}» видалено.',{name:p.name}))
       })
-      row.append(name,info,tools)
+      row.append(name,info)
+      if(p.about)row.append(card(p))
+      row.append(tools)
       return row
     }))
   }
   $('projects').onclick=()=>run(async()=>{
-    status('');await show();$('projectsDialog').showModal()
+    status('');$('shareBox').hidden=true;await show();$('projectsDialog').showModal()
     // Просить браузер не очищати сховище автоматично, коли бракує місця.
     navigator.storage?.persist?.().catch(()=>{})
   })
@@ -404,6 +464,7 @@ export async function projectsDialog(projects,{unsaved,mayLeave,busy,checkImage,
       const data=vpk?await readVpk(file,{readIcon,readSound}):await decodeProject(file)
       const images=[...Object.values(data.items).map(v=>v[5]?.base).filter(Boolean),...Object.values(data.mod?.icons||{})]
       if(data.menu.photo)images.push(png+data.menu.photo)
+      if(data.about?.image)images.push(png+data.about.image)
       try{for(const src of images)await checkImage(src)}catch{throw broken()}
       const made=await projects.add(data.name,data)
       await show();status(t('Імпортовано «{name}». Натисни «Відкрити», щоб перейти до нього.',{name:made.name})+(data.mod?' '+t('Файлів у моді: {n} ({list}). Чого не зміниш, те лишиться як було.',{n:data.mod.files.length,list:countText(made.contents)}):''))

@@ -13,8 +13,10 @@
 
 ## What you can do
 
-- **Put your own model in place of a hero.** Drop in a `.glb` or an anime `.vrm` and it runs and fights with the hero's animations. If it has a human skeleton (VRM, Mixamo, Garry's Mod), it snaps to the bones by itself. Anime skins for Huskar and Invoker are already inside.
+- **Put your own model in place of a hero.** Drop in a `.glb` or an anime `.vrm` and it runs and fights with the hero's animations. If it has a human skeleton (VRM, Mixamo, Garry's Mod), it snaps to the bones by itself. No model of your own? Pick one of seven in the library.
 - **Swap creatures:** Broodmother's spiderlings, Invoker's forge spirits, the Brewmaster spirits, Beastmaster's boar, hawk and dinosaur, Lone Druid's bear and more.
+- **Change the world:** your own courier, wards and trees, winter or autumn on the map, a river of any colour.
+- **Recolour a hero's effects.** Pick a colour and all of the hero's spells take it.
 - **Dig into the bones.** Open a model, look at its skeleton, add bones, fix the weights or the shape. A bit like Blender, just simpler.
 - **Stick things onto hero items:** a cube on an axe, your model instead of a sword, another colour. You can hide the original.
 - **Redraw item and ability icons** with colours, effects, layers and pixel drawing, or just use your own PNG.
@@ -23,9 +25,9 @@
 - **Change hero portraits and cursors.** Cursors are saved as a separate ZIP.
 - **Open someone's VPK mod,** see what is inside and change what you want.
 
-Your edits live in projects that you can save to a file and move to another PC. The interface comes in English, Ukrainian and Russian.
+Your edits live in projects. Save one to a file, move it to another PC or send it to a friend with a picture and a description. The interface comes in English, Ukrainian and Russian.
 
-Everything runs on your computer, and your models and recordings are not sent anywhere. DotaCraft does not touch the original game files.
+Everything runs on your computer, and your models and recordings are not sent anywhere. DotaCraft does not change the original game files, a mod sits next to them as a separate file. At start it asks GitHub whether there is a new version. To turn that off, add `NO_UPDATE_CHECK="1"` to `.env`.
 
 ## Getting started
 
@@ -43,8 +45,10 @@ What gets downloaded is Node.js, Source2Viewer and FFmpeg. They come from their 
 ## Installing a mod
 
 1. Close Dota.
-2. Add the VPK to [Dota 2 Mod Manager](https://github.com/dota2modmanager/dota2-mod-manager) under My mods.
+2. Press “Put into Dota”. The button next to it removes the mod.
 3. Start the game. Only you see and hear the mod.
+
+If you use [Dota 2 Mod Manager](https://github.com/dota2modmanager/dota2-mod-manager), press “Build VPK” and add the file under My mods. Do the same if your game is in English and has no mods folder yet.
 
 ## Good to know
 
@@ -71,5 +75,6 @@ Models that come with it:
 
 - **Huskar** (`examples/anime-huskar.glb`): [AvatarSample_D](https://opengameart.org/content/vroid-studio-cc0-models) by VRoid Project, CC0. Pose, bones and texture size changed.
 - **Invoker** (`examples/anime-invoker.glb`): [Armoured Maiden](https://sketchfab.com/3d-models/armoured-maiden-3d-preview-for-gmod-fbb1cd1ced12430ba0ee8d67a6d0a7db), made by warpstar, rigged by 8sianDude, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Textures compressed, animation removed. If you share a mod with it, credit the authors.
+- **The rest of the library** is downloaded from [OpenGameArt](https://opengameart.org/content/vroid-studio-cc0-models) when you pick a skin. Models by VRoid Project, CC0.
 
 DotaCraft is unofficial and not affiliated with Valve. Dota 2 is a trademark of Valve Corporation.

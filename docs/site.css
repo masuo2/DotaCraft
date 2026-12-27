@@ -23,7 +23,14 @@ a{color:inherit;text-underline-offset:.2em}
 .get:hover{background:#263b49}
 .unpack{font-weight:600;max-width:30rem;margin:0}
 .actor{margin:0 -4rem 0 0;text-align:center}
-.actor img{display:block;width:100%;height:auto}
+.stage{position:relative;aspect-ratio:960/680}
+.stage video{position:absolute;inset:0;width:100%;height:100%;visibility:hidden}
+.stage .on{visibility:visible}
+.cast{display:flex;justify-content:center;flex-wrap:wrap;gap:.6rem;margin-top:.5rem}
+.cast button{padding:0;border:3px solid transparent;border-radius:50%;background:#a5f4da;cursor:pointer;line-height:0;overflow:hidden}
+.cast button:hover{border-color:#13212b66}
+.cast button[aria-pressed=true]{border-color:var(--ink)}
+.cast img{display:block;width:56px;height:56px}
 .clips{display:inline-flex;margin-top:1rem;border:2px solid var(--ink);border-radius:6px;overflow:hidden}
 .clips button{font:600 1rem/1 Onest,"Segoe UI",sans-serif;color:var(--ink);background:none;border:0;padding:.85rem 1.15rem;cursor:pointer}
 .clips button[aria-pressed=true]{background:var(--ink);color:#fff}

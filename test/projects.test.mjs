@@ -24,6 +24,7 @@ const project={
     objects:[{type:'box',color:'#ff0000',shine:.3,glow:.5,matrix:Array(16).fill(1.5)},{type:'model',name:'Меч',color:'#ffffff',shine:0,glow:0,matrix:Array(16).fill(0),data:[mesh]}],
     build:{file:weapon,bone:'axe_1',hide:true,meshes:[{...mesh,shine:.3,glow:.5}]}},
     [whole]:{hero:'axe',name:'Axe',hide:false,bend:false,objects:[],build:{file:whole,hero:'axe',names:['root','head'],meshes:[{...mesh,joints:'AAAAAAAAAAA=',weights:'AAAA',shine:0,glow:0}]}}},
+  effects:{invoker:'#a040ff'},world:{ground:'winter',river:'#ff3fa4'},about:{author:'Масьо',text:'Мій перший мод',image:'iVBORw0KGgoA'},
   recordings:{'sounds/vo/axe/a':clip,'sounds/vo/axe/b':clip}
 }
 const file=data=>new Blob([gzipSync(JSON.stringify(data))])
@@ -35,6 +36,7 @@ test('експорт і імпорт зберігають увесь проєк�
   assert.deepEqual(JSON.parse(JSON.stringify(back.items)),JSON.parse(JSON.stringify(project.items)))
   assert.deepEqual(back.menu,project.menu)
   assert.deepEqual(back.models,project.models)
+  for(const key of ['effects','world','about'])assert.deepEqual(back[key],project[key],key)
   assert.deepEqual(Object.keys(back.recordings),Object.keys(project.recordings))
   assert.deepEqual(Buffer.from(await back.recordings['sounds/vo/axe/a'].arrayBuffer()),wav(.2))
   assert.equal((await raw()).clips.length,1,'однаковий дубль записано один раз')
@@ -64,6 +66,10 @@ test('зіпсовані й небезпечні файли відхиляють
     'фігура':d=>d.models[weapon].objects[0].type='<b>',
     'матриця':d=>d.models[weapon].objects[0].matrix[3]='1',
     'текстура 3D':d=>d.models[weapon].build.meshes[0].image='AAAA',
+    'пора року':d=>d.world.ground='../winter',
+    'колір річки':d=>d.world.river='red;x',
+    'колір ефектів':d=>d.effects.invoker='url(x)',
+    'обкладинка':d=>d.about.image='AAAA',
     'WAV':d=>d.clips[0]='AAAA'
   })){
     const data=await raw()

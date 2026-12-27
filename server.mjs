@@ -5,8 +5,13 @@ import {announcers} from './announcer.mjs'
 import {transcode} from './movie.mjs'
 import {pack,unpack} from './vpk.mjs'
 import {modelLibrary} from './models.mjs'
-import {modelSource,heroSource,creatureSource} from './forge.mjs'
+import {modelSource,heroSource,creatureSource,treeSources} from './forge.mjs'
 import {creatures} from './creatures.mjs'
+import {effectLibrary,compileEffects} from './particles.mjs'
+import {worldLibrary,readWorld} from './world.mjs'
+import {skinLibrary} from './library.mjs'
+import {installer} from './install.mjs'
+import {latest} from './update.mjs'
 import {iconSize,importVpk,modIcon,modSound,readBody} from './importer.mjs'
 import {cursorLibrary} from './cursors.mjs'
 import {localBackgrounds} from './backgrounds.mjs'
@@ -123,18 +128,28 @@ try{models=modelLibrary({game,pak,cache,vrf,heroes})}
 catch(err){console.warn(t('3D-моделі недоступні'),t(err.message))}
 layout.models=!!models
 layout.creatures=models?creatures:{}
+let effects
+try{if(vrf)effects=effectLibrary({pak,cache,vrf,heroes})}
+catch(err){console.warn(t('Ефекти недоступні'),t(err.message))}
+layout.effects=effects?.heroes||[]
+let world
+try{if(vrf)world=worldLibrary({pak,cache,vrf})}
+catch(err){console.warn(t('Ландшафт недоступний'),t(err.message))}
+layout.world=!!world
+const library=skinLibrary(path.resolve('.cache/library')),mods=installer(game)
+const fresh=process.env.NO_UPDATE_CHECK?Promise.resolve(null):latest(JSON.parse(fs.readFileSync('package.json','utf8')).version)
 // Load the entire gallery before browsing, including the last row.
 const gallery=JSON.stringify(Object.fromEntries(list.map(id=>[
   id,'data:image/png;base64,'+fs.readFileSync(png(id),'base64')
 ])))
 
-function compile({$menu:menu={},$voices:voices=[],$rest:rest=[],$models:parts=[],...items},replaceable){
+function compile({$menu:menu={},$voices:voices=[],$rest:rest=[],$models:parts=[],$effects:colors={},$world:land={},...items},replaceable){
   const ids=Object.keys(items)
   const result=new Map(rest.flatMap(part=>[...unpack(Buffer.from(part,'base64'))]))
   // Крім каталогу гри, дозволено змінювати іконки й звуки, які є в самому імпортованому моді.
   const names=[...result.keys()],own=new Map(names.filter(modIcon).map(f=>[modIcon(f),modIcon(f).slice(4)]))
   const asset=id=>assets.get(id)||own.get(id)
-  if((!ids.length && !voices.length && !rest.length && !parts.length && !menu.photo && !menu.movie && !menu.hideTop && !menu.hideBottom) || ids.some(id=>!asset(id))) throw Error('Перевірте список іконок')
+  if((!ids.length && !voices.length && !rest.length && !parts.length && !Object.keys(colors).length && !Object.keys(land).length && !menu.photo && !menu.movie && !menu.hideTop && !menu.hideBottom) || ids.some(id=>!asset(id))) throw Error('Перевірте список іконок')
   const exe=path.join(game,'bin/win64/resourcecompiler.exe')
   if(!fs.existsSync(exe)) throw Error('Потрібні Dota 2 Workshop Tools')
   const addon='dotacraft_'+randomBytes(8).toString('hex')
@@ -162,6 +177,12 @@ function compile({$menu:menu={},$voices:voices=[],$rest:rest=[],$models:parts=[]
     const folders=[]
     const hidden=[]
     for(const part of parts){
+      if(part.names&&part.creature&&part.also){
+        const made=treeSources(part,{src,pak,vrf})
+        if(made.files.some(f=>files.includes(f)))throw Error('Цю деталь не можна замінити.')
+        sources.push(...made.sources);folders.push(made.folder);files.push(...made.files)
+        continue
+      }
       if(part.names&&part.creature){
         const {vmdl,folder}=creatureSource(part,{src,pak,vrf})
         if(files.includes(part.file))throw Error('Цю деталь не можна замінити.')
@@ -178,7 +199,12 @@ function compile({$menu:menu={},$voices:voices=[],$rest:rest=[],$models:parts=[]
       const {vmdl,folder}=modelSource(part,{src,pak,vrf})
       sources.push(vmdl);folders.push(folder);files.push(part.file)
     }
+    const scene=Object.keys(land).length?world.write(land,src):null
+    if(scene?.source){sources.push(scene.source);folders.push(scene.folder)}
     for(const source of sources)execFileSync(exe,['-nop4','-f','-nominidumps','-game',path.join(game,'dota'),'-r','-i',source],{cwd:path.dirname(exe),maxBuffer:32000000,timeout:180000,windowsHide:true})
+    const painted=Object.entries(colors).flatMap(([hero,color])=>effects.write(hero,color,src))
+    if(painted.length)compileEffects(src,exe,game)
+    files.push(...painted.map(f=>f+'_c'))
     files.push(...ids.map(id=>'panorama/images/'+asset(id)+'_png.vtex_c'))
     // Разом із деталлю йдуть лише її власні матеріали. Стандартні текстури вже є в грі.
     for(const folder of folders)files.push(...fs.readdirSync(path.join(out,folder)).filter(f=>/\.(vmat|vtex)_c$/.test(f)).map(f=>folder+'/'+f))
@@ -187,6 +213,9 @@ function compile({$menu:menu={},$voices:voices=[],$rest:rest=[],$models:parts=[]
       files.push(...fs.readdirSync(path.join(out,folder)).filter(f=>f===name+'.vmat_c'||f.startsWith(name+'_vmat_')&&f.endsWith('.vtex_c')).map(f=>folder+'/'+f))
     }
     // Правки важливіші за однойменні файли імпортованого мода.
+    // Свої моделі дерев важливіші за дерева пори року.
+    for(const [file,data] of scene?.copies||[])result.set(file,data)
+    if(scene?.waters){const river=fs.readFileSync(path.join(out,scene.folder,'river.vmat_c'));for(const file of scene.waters)result.set(file,river)}
     for(const file of files)result.set(file,fs.readFileSync(path.join(out,file)))
     return pack([...result].sort(([a],[b])=>a<b?-1:1))
   } finally {
@@ -243,7 +272,19 @@ const server=createServer(async(req,res)=>{
     if(req.url.startsWith('/listen/')&&voice)return voice.preview(req.url.slice(8),res)
     if(req.url.startsWith('/base-voice/')&&voice)return voice.preview(req.url.slice(12),res,true)
     if(req.url==='/recording.mjs')return res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'no-store'}).end(fs.readFileSync('recording.mjs'))
-    if(['/projects.mjs','/i18n.mjs','/viewer.mjs','/workshop.mjs','/skin.mjs','/fit.mjs','/bones.mjs'].includes(req.url))return res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'no-store'}).end(fs.readFileSync(req.url.slice(1)))
+    if(['/projects.mjs','/effects.mjs','/i18n.mjs','/viewer.mjs','/workshop.mjs','/skin.mjs','/fit.mjs','/sway.mjs','/bones.mjs'].includes(req.url))return res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'no-store'}).end(fs.readFileSync(req.url.slice(1)))
+    if(req.url==='/update')return res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'}).end(JSON.stringify(await fresh))
+    if(effects&&req.url.startsWith('/effects/')){
+      const key=req.url.slice(9)
+      if(!effects.heroes.includes(key))return res.writeHead(404).end()
+      return res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'}).end(JSON.stringify(await effects.palette(key)))
+    }
+    if(req.url==='/library')return res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'}).end(JSON.stringify(library.list()))
+    if(req.url.startsWith('/library/')&&req.method==='POST'&&req.headers.origin===url)return res.writeHead(200,{'Content-Type':'model/gltf-binary'}).end(await library.get(req.url.slice(9)))
+    if(/^\/examples\/skins\/[a-z-]+\.webp$/.test(req.url)&&fs.existsSync('.'+req.url))return res.writeHead(200,{'Content-Type':'image/webp','Cache-Control':'no-cache'}).end(fs.readFileSync('.'+req.url))
+    if(req.url==='/installed'&&req.method==='GET')return res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'}).end(JSON.stringify(mods.status()))
+    if(req.url==='/install'&&req.method==='POST'&&req.headers.origin===url)return res.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify(mods.install(await readBody(req))))
+    if(req.url==='/uninstall'&&req.method==='POST'&&req.headers.origin===url)return res.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify(mods.remove()))
     if(req.url==='/portraits')return res.end(portraits)
     if(req.url.startsWith('/wall/')||req.url.startsWith('/movie/'))return walls.serve(req.url,res)
     if(req.url.startsWith('/skills/')){
@@ -262,12 +303,22 @@ const server=createServer(async(req,res)=>{
       let body=''
       for await(const chunk of req){ body+=chunk; if(body.length>300000000) throw Error('Завеликий запит') }
       const data=JSON.parse(body)
+      for(const hero of Object.keys(data.$effects||{})){
+        if(!effects?.heroes.includes(hero))throw Error('Невідомий герой')
+        await effects.ready(hero)
+      }
+      if(data.$world){
+        if(!world)throw Error('Ландшафт недоступний')
+        await world.ready(data.$world=readWorld(data.$world))
+      }
       if(data.$models?.length&&!models)throw Error('3D-моделі недоступні')
       // Склад героя сервер бере сам: із запиту приходить лише його назва.
       for(const part of data.$models||[])if(part.names){
-        if(!Array.isArray(part.names)||part.names.length>1000||!heroes.some(h=>h.key===part.hero))throw Error('Невідомий герой')
+        if(!Array.isArray(part.names)||part.names.length>1000||part.hero!=='world'&&!heroes.some(h=>h.key===part.hero))throw Error('Невідомий герой')
         if(part.creature){
-          if(!creatures[part.hero]?.some(c=>c.file===part.file))throw Error('Цю деталь не можна замінити.')
+          const one=creatures[part.hero]?.find(c=>c.file===part.file)
+          if(!one)throw Error('Цю деталь не можна замінити.')
+          part.also=one.also
           continue
         }
         const weapons=part.keep===true?await models.weapons(part.hero):[]

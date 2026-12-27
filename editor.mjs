@@ -1,6 +1,7 @@
 import {lang,t,fromServer,translatePage,setLanguage} from './i18n.mjs'
 import {voiceEditor,pcm,base64} from './recording.mjs'
 import {openProjects,projectsDialog,contents,countText} from './projects.mjs'
+import {parse,shade} from './effects.mjs'
 
 const $=id=>document.getElementById(id)
 translatePage()
@@ -136,13 +137,17 @@ let menu=await storage('menu')||{}
 // Файли імпортованого VPK, які редактор не змінює, а лише додає до збірки.
 const rest=await storage('rest')
 let parts3d=await storage('models')||{}
+// Герой → колір його ефектів.
+let heroColors=await storage('effects')||{}
+// Пора року, дерева й колір річки.
+let land=await storage('world')||{}
 // Коли замінено цілого героя, зміни його окремих речей у мод не йдуть.
 const activeParts=()=>{
   const whole=new Set(Object.values(parts3d).filter(p=>p.build.names&&!p.build.creature).map(p=>p.hero))
   return Object.values(parts3d).filter(p=>p.build.names||!whole.has(p.hero))
 }
 const partCount=()=>activeParts().length
-const canBuild=()=>!!(partCount()||voice.count()||menuActive()||iconCount()||rest)
+const canBuild=()=>!!(partCount()||Object.keys(heroColors).length||Object.keys(land).length||voice.count()||menuActive()||iconCount()||rest)
 const voice=await voiceEditor(storage,()=>{projectStatus();packOptions()},modSounds)
 let faceMode=false
 const menuActive=()=>!!(menu.movie||menu.photo||menu.hideTop||menu.hideBottom)
@@ -672,7 +677,7 @@ function grid(){
   $('count').textContent=matches.length
   $('filter').textContent=t('У моді · {n}',{n:ids.filter(id=>saved[id]).length})
   $('filter').classList.toggle('active',only)
-  $('build').disabled=busy||!canBuild()
+  $('build').disabled=$('install').disabled=busy||!canBuild()
   $('home').classList.toggle('active',menuActive())
   $('grid').replaceChildren(...matches.map(id=>{
     const b=document.createElement('button'),img=new Image()
@@ -730,13 +735,15 @@ $('applyAll').onclick=()=>{
 $('undoAll').onclick=()=>{
   if(beforeAll)update(beforeAll,t('Повернув усе як було'))
 }
-$('build').onclick=async()=>{
-  busy=$('build').disabled=true
-  projectStatus(t('Компіляція текстур…'))
-  try{
+// Збирає мод і віддає готовий файл та перелік того, що в ньому.
+async function pack2vpk(){
+  projectStatus(Object.keys(heroColors).length?t('Збираю мод. З ефектами це може тривати до хвилини…'):t('Компіляція текстур…'))
+  {
     const body=menuActive()?{$menu:menu}:{}
     if(voice.count())body.$voices=await voice.export()
     if(partCount())body.$models=activeParts().map(p=>p.build)
+    if(Object.keys(heroColors).length)body.$effects=heroColors
+    if(Object.keys(land).length)body.$world=land
     if(rest)body.$rest=await Promise.all(rest.packs.map(base64))
     for(const [id,settings] of Object.entries(saved)){
       if(isCursor(id))continue
@@ -748,23 +755,144 @@ $('build').onclick=async()=>{
     }
     const res=await fetch('/build',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
     if(!res.ok)throw Error(fromServer(await res.text()))
-    const a=document.createElement('a')
-    a.href=URL.createObjectURL(await res.blob())
-    a.download='DotaCraft.vpk';a.click()
-    setTimeout(()=>URL.revokeObjectURL(a.href),60000)
-    projectStatus([t('DotaCraft.vpk готовий'),t('іконки {n}',{n:Object.keys(body).filter(k=>!k.startsWith('$')).length}),body.$voices&&t('звуки {n}',{n:body.$voices.reduce((n,v)=>n+v.ids.length,0)}),body.$menu&&t('меню'),body.$models&&t('3D-деталі {n}',{n:body.$models.length}),rest&&t('інші файли {n}',{n:rest.count})].filter(Boolean).join(' · '))
-  }catch(e){projectStatus(t('Помилка збірки — {message}',{message:e.message}))}
-  finally{busy=false;$('build').disabled=!canBuild()}
+    return {blob:await res.blob(),inside:[t('іконки {n}',{n:Object.keys(body).filter(k=>!k.startsWith('$')).length}),body.$voices&&t('звуки {n}',{n:body.$voices.reduce((n,v)=>n+v.ids.length,0)}),body.$menu&&t('меню'),body.$models&&t('3D-деталі {n}',{n:body.$models.length}),body.$effects&&t('ефекти героїв {n}',{n:Object.keys(heroColors).length}),body.$world&&t('світ Доти'),rest&&t('інші файли {n}',{n:rest.count})].filter(Boolean)}
+  }
 }
+async function whileBusy(action){
+  busy=true;for(const id of ['build','install','uninstall'])$(id).disabled=true
+  try{await action()}
+  catch(e){projectStatus(t('Помилка збірки — {message}',{message:e.message}))}
+  finally{busy=false;$('build').disabled=$('install').disabled=!canBuild();$('uninstall').disabled=false}
+}
+$('build').onclick=()=>whileBusy(async()=>{
+  const {blob,inside}=await pack2vpk(),a=document.createElement('a')
+  a.href=URL.createObjectURL(blob);a.download='DotaCraft.vpk';a.click()
+  setTimeout(()=>URL.revokeObjectURL(a.href),60000)
+  projectStatus([t('DotaCraft.vpk готовий'),...inside].join(' · '))
+})
+// Мод можна покласти в гру одразу, без сторонніх програм.
+const toGame=async(url,body)=>{
+  const response=await fetch(url,{method:'POST',body})
+  if(!response.ok)throw Error(fromServer(await response.text()))
+  return response.json()
+}
+$('install').onclick=()=>whileBusy(async()=>{
+  const {blob}=await pack2vpk(),{file,folder,over}=await toGame('/install',blob)
+  $('uninstall').hidden=false
+  projectStatus(t('Мод уже в грі: {file}. Запускай Доту.',{file:folder+'/'+file})+(over.length?' '+t('У {list} є такі самі файли, і гра візьме їх замість твоїх.',{list:over.join(', ')}):''))
+})
+$('uninstall').onclick=()=>whileBusy(async()=>{
+  await toGame('/uninstall');$('uninstall').hidden=true
+  projectStatus(t('Мод прибрано з гри.'))
+})
+fetch('/installed').then(r=>r.json()).then(s=>{$('uninstall').hidden=!s.installed}).catch(()=>{})
+fetch('/update').then(r=>r.json()).then(v=>{
+  if(!v)return
+  $('updateText').textContent=t('Вийшла версія {v}.',{v:v.version});$('updateLink').href=v.url;$('updateBar').hidden=false
+}).catch(()=>{})
+
+// Колір ефектів героя
+let shades=[]
+function effectView(){
+  const color=$('effectColor').value,key=selectedHero?.key
+  $('effectShades').replaceChildren(...shades.map(c=>{
+    const box=document.createElement('div'),before=document.createElement('i'),after=document.createElement('i')
+    before.style.background='rgb('+c+')';after.style.background='rgb('+shade(c,parse(color))+')';box.append(before,after)
+    return box
+  }))
+  $('effectSave').disabled=!shades.length||heroColors[key]===color
+  $('effectSave').textContent=heroColors[key]?t('Оновити в моді'):t('Додати до мода')
+  $('effectForget').hidden=!heroColors[key]
+}
+$('effectPresets').append(...['#a040ff','#ff3030','#ff8a1f','#ffd21f','#3ee05a','#22d3ee','#3b6cff','#ff4fc3'].map(color=>{
+  const b=document.createElement('button')
+  b.style.background=b.title=color;b.setAttribute('aria-label',color);b.onclick=()=>{$('effectColor').value=color;effectView()}
+  return b
+}))
+$('effectColor').oninput=effectView
+async function openEffects(h){
+  const ticket=++requestId
+  $('effectStudio').hidden=false;shades=[]
+  $('effectColor').value=heroColors[h.key]||'#a040ff'
+  $('effectCount').textContent=t('Читаю ефекти героя…');effectView()
+  try{
+    const response=await fetch('/effects/'+h.key)
+    if(!response.ok)throw Error(fromServer(await response.text()))
+    const {files,colors}=await response.json()
+    if(ticket!==requestId)return
+    shades=colors;$('effectCount').textContent=t('Зверху кольори зараз, знизу після зміни. Файлів ефектів: {n}.',{n:files});effectView()
+  }catch(e){if(ticket===requestId)$('effectCount').textContent=e.message}
+}
+async function setEffect(color){
+  const next={...heroColors}
+  if(color)next[selectedHero.key]=color;else delete next[selectedHero.key]
+  try{
+    await storage('effects',next);heroColors=next;effectView()
+    projectStatus(color?t('Колір додано до мода.'):t('Повернуто оригінал.'))
+  }catch(e){projectStatus(e.name==='QuotaExceededError'?t('Не вистачає місця у браузері.'):e.message)}
+}
+$('effectSave').onclick=()=>setEffect($('effectColor').value)
+$('effectForget').onclick=()=>setEffect(null)
+
+// Світ Доти: земля, дерева, річка та моделі, які не належать героям.
+let inWorld=false
+const seasonNames=()=>[['',t('Як у грі')],['winter',t('Зима')],['autumn',t('Осінь')],['spring',t('Весна')],['desert',t('Пустеля')]]
+function worldView(){
+  $('worldGround').value=land.ground||'';$('worldTrees').value=land.trees||''
+  $('riverOn').checked=!!land.river;if(land.river)$('riverColor').value=land.river
+  $('worldModels').replaceChildren(...(layout.creatures.world||[]).map(c=>{
+    const b=document.createElement('button')
+    b.textContent=(parts3d[c.file]?'✓ ':'')+c.names[lang];b.onclick=()=>openWorldModel(c)
+    return b
+  }))
+}
+async function setLand(change){
+  const next={...land,...change}
+  for(const key of Object.keys(next))if(!next[key])delete next[key]
+  // Одразу, щоб дві швидкі зміни не затерли одна одну.
+  const before=land;land=next
+  try{
+    await storage('world',next);projectStatus()
+    $('worldStatus').textContent=Object.keys(land).length?t('Додано до мода.'):t('Повернуто оригінал.')
+  }catch(e){land=before;$('worldStatus').textContent=e.name==='QuotaExceededError'?t('Не вистачає місця у браузері.'):e.message}
+  worldView()
+}
+function openWorld(){
+  requestId++;inWorld=true
+  viewer?.stop();$('modelStudio').hidden=$('start').hidden=true
+  $('worldStudio').hidden=$('back').hidden=false
+  $('back').title=t('Назад до головного меню');$('worldStatus').textContent=''
+  worldView();window.scrollTo(0,0)
+}
+async function openWorldModel(c){
+  $('modelModBox').hidden=$('modelWhoBox').hidden=true
+  if(!await openStudio())return
+  $('worldStudio').hidden=true;$('back').title=t('Назад до світу Доти')
+  if(shownModel!=='world:'+c.id&&await show3d('world:'+c.id,()=>viewer.hero('world',c.names[lang],c.id))===false)openWorld()
+  window.scrollTo(0,0)
+}
+for(const id of ['worldGround','worldTrees'])$(id).append(...seasonNames().map(([v,name])=>new Option(name,v)))
+$('worldGround').onchange=e=>setLand({ground:e.target.value})
+$('worldTrees').onchange=e=>setLand({trees:e.target.value})
+$('riverOn').onchange=e=>setLand({river:e.target.checked?$('riverColor').value:''})
+$('riverColor').onchange=e=>setLand({river:e.target.value})
+$('riverPresets').append(...['#2f9be0','#16c7b0','#7a3cff','#ff3fa4','#d3141f','#ff7a18','#38c12f','#101820'].map(color=>{
+  const b=document.createElement('button')
+  b.style.background=b.title=color;b.setAttribute('aria-label',color);b.onclick=()=>{$('riverColor').value=color;setLand({river:color})}
+  return b
+}))
+$('openWorld').disabled=!layout.world||!layout.models
+$('openWorld').onclick=openWorld
+
 function projectStatus(message){
   const count=iconCount()
   const skills=Object.keys(saved).filter(id=>owners.has(id)).length,own=Object.keys(saved).filter(isMod).length
   const cursorTotal=cursorIds.filter(k=>saved[k]).length
   // Для імпортованого мода нулі не показуються: замість них видно, що в ньому є.
-  const edited=mod?[count-skills-own&&t('предмети {n}',{n:count-skills-own}),skills&&t('іконки героїв {n}',{n:skills}),own&&t('іконки мода {n}',{n:own}),voice.count()&&t('звуки {n}',{n:voice.count()}),cursorTotal&&t('курсори в ZIP {n}',{n:cursorTotal}),menuActive()&&t('меню'),partCount()&&t('3D-деталі {n}',{n:partCount()})].filter(Boolean):[]
+  const edited=mod?[count-skills-own&&t('предмети {n}',{n:count-skills-own}),skills&&t('іконки героїв {n}',{n:skills}),own&&t('іконки мода {n}',{n:own}),voice.count()&&t('звуки {n}',{n:voice.count()}),cursorTotal&&t('курсори в ZIP {n}',{n:cursorTotal}),menuActive()&&t('меню'),partCount()&&t('3D-деталі {n}',{n:partCount()}),Object.keys(land).length&&t('світ Доти')].filter(Boolean):[]
   $('startStatus').textContent=message||(mod?t('Для правки готово · {list}',{list:edited.join(' · ')||t('змін ще немає')}):t('У моді · предмети {items} · іконки героїв {skills} · звуки {sounds} · курсори в ZIP {cursors}',{items:count-skills,skills,sounds:voice.count(),cursors:cursorTotal})+(menuActive()?' · '+t('меню'):'')+(partCount()?' · '+t('3D-деталі {n}',{n:partCount()}):'')+(rest?' · '+t('інші файли {n}',{n:rest.count}):''))
   if(message){$('characterStatus').textContent=message;$('status').textContent=message;if(!$('voiceStudio').hidden)voice.status(message)}
-  $('build').disabled=busy||!canBuild()
+  $('build').disabled=$('install').disabled=busy||!canBuild()
   $('landscape').classList.toggle('photo',!!menu.photo)
   $('landscape').style.backgroundImage=menu.photo?'url(data:image/png;base64,'+menu.photo+')':''
 }
@@ -779,7 +907,7 @@ function exitTab(){
     current=null
   }
   $('editor').hidden=true
-  viewer?.stop();$('modelStudio').hidden=true
+  viewer?.stop();$('modelStudio').hidden=$('effectStudio').hidden=true
   view=''
   return true
 }
@@ -795,6 +923,7 @@ async function characterTab(tab){
   for(const button of $('characterTabs').children)button.classList.toggle('active',button.id===tab)
   $('characterStatus').textContent=''
   if(tab==='tabModel')await openHeroModel(h)
+  else if(tab==='tabEffects')await openEffects(h)
   else if(tab==='openVoice'||tab==='tabSfx')voice.open(h,tab==='tabSfx')
   else await openEditor(h,false,tab==='tabPortrait')
 }
@@ -809,6 +938,7 @@ function customize(h){
   $('tabPortrait').disabled=!Object.keys(h.faces||{}).length
   $('openVoice').disabled=!voice.has(h)
   $('tabModel').disabled=!layout.models
+  $('tabEffects').disabled=!layout.effects.includes(h.key)
   $('tabSfx').disabled=!voice.has(h,true)
   characterTab('tabIcons')
 }
@@ -934,12 +1064,14 @@ $('modelStudio').ondrop=e=>{e.preventDefault();$('modelStage').classList.remove(
 
 let requestId=0
 function leave(){
-  viewer?.stop();$('modelStudio').hidden=true
+  if(inWorld&&!$('modelStudio').hidden)return openWorld()
+  inWorld=false
+  viewer?.stop();$('modelStudio').hidden=$('worldStudio').hidden=true
   if(pack){
     if(!voice.leave())return
     pack=null;$('announcerBar').hidden=true
   }
-  $('build').hidden=false
+  $('build').hidden=$('install').hidden=false
   $('heroPicker').hidden=true
   requestId++
   keepDraft()
@@ -969,7 +1101,7 @@ async function openEditor(nextHero,asCursor=false,asFace=false,asMod=false){
   $('cursorTools').hidden=!cursorMode
   $('editor').classList.toggle('cursors',cursorMode)
   $('preview').style.cursor=cursorMode?'crosshair':''
-  $('build').hidden=cursorMode
+  $('build').hidden=$('install').hidden=cursorMode
   only=false
   $('start').hidden=true
   $('editor').hidden=$('back').hidden=false
@@ -990,7 +1122,7 @@ async function openEditor(nextHero,asCursor=false,asFace=false,asMod=false){
   window.scrollTo(0,0)
 }
 let portraits,onlyHeroes=false,scrollHeroes=0
-const heroMarked=h=>voice.marked(h)||Object.values(parts3d).some(p=>p.hero===h.key)||[...h.keys,...Object.keys(h.faces||{})].some(key=>saved[key])
+const heroMarked=h=>voice.marked(h)||!!heroColors[h.key]||Object.values(parts3d).some(p=>p.hero===h.key)||[...h.keys,...Object.keys(h.faces||{})].some(key=>saved[key])
 function heroOptions(){
   const normalize=s=>s.toLowerCase().replace(/[\s_-]/g,'')
   const q=normalize($('heroSearch').value)
@@ -1077,6 +1209,7 @@ await projectsDialog(projects,{
   unsaved,mayLeave,
   busy:()=>busy,
   readIcon:(file,w,h)=>fitImage(file,w,h,false),readSound:pcm,
+  readCover:async file=>(await fitImage(file,640,360,true)).split(',')[1],
   checkImage:async src=>{const img=new Image();img.src=src;await img.decode()}
 })
 $('projects').disabled=false

@@ -20,6 +20,15 @@ const table={
   warlock:[['heroes/warlock/warlock_demon','Голем','Golem','Голем']],
   weaver:[['heroes/weaver/weaver_bug','Жуки','Swarm beetles','Жуки']]
 }
-export const creatures=Object.fromEntries(Object.entries(table).map(([hero,list])=>[hero,list.map(([file,uk,en,ru])=>({id:hero+'-'+file.split('/').pop(),file:'models/'+file+'.vmdl_c',names:{uk,en,ru}}))]))
+// Кур'єр, варди й дерева нікому з героїв не належать, тому живуть під назвою «world».
+const tree=list=>list.map(n=>'models/props_tree/'+n+'.vmdl_c')
+table.world=[
+  ['props_gameplay/donkey','Кур’єр Світла','Radiant courier','Курьер Света'],['props_gameplay/donkey_wings','Кур’єр Світла з крилами','Radiant courier with wings','Курьер Света с крыльями'],
+  ['props_gameplay/donkey_dire','Кур’єр Темряви','Dire courier','Курьер Тьмы'],['props_gameplay/donkey_dire_wings','Кур’єр Темряви з крилами','Dire courier with wings','Курьер Тьмы с крыльями'],
+  ['props_gameplay/default_ward','Варди','Wards','Варды'],
+  ['props_tree/tree_oak_01','Дерева Світла','Radiant trees','Деревья Света',tree(['tree_oak_01b','tree_oak_02','tree_pine_01','tree_pine_02','tree_pine_03b','tree_bamboo_01','tree_bamboo_02'])],
+  ['props_tree/dire_tree004','Дерева Темряви','Dire trees','Деревья Тьмы',tree(['dire_tree004b','dire_tree007','dire_tree008'])]
+]
+export const creatures=Object.fromEntries(Object.entries(table).map(([hero,list])=>[hero,list.map(([file,uk,en,ru,also])=>({id:hero+'-'+file.split('/').pop(),file:'models/'+file+'.vmdl_c',names:{uk,en,ru},...also&&{also}}))]))
 const all=Object.values(creatures).flat()
 export const creature=id=>all.find(c=>c.id===id)
